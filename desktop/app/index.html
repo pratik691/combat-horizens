@@ -11545,6 +11545,7 @@ function buildArena(H,nB,nC,{trees=0,lowWalls=8,keep=[],ladderChance=0.35}={}){
   }
   for(let i=0;i<lowWalls;i++){const len=rand(3,7),hor=rng()<.5,x=rand(-H+6,H-6),z=rand(-H+6,H-6);if(blocked(x,z,len/2+1.5)||nbHit(x,z,len/2+1)||inLadderZone(x,z,len/2+1)||keep.some(([kx,kz])=>Math.hypot(x-kx,z-kz)<6))continue;solid(x,0,z,hor?len:0.5,1.15,hor?0.5:len,MAT.ledge);}
   themeProps(H,keep);
+  try{const K=keep.slice();dressOpen(H,K,Math.round(H/2.2));}catch(e){console.error('dress',e);}
   trees=Math.round(trees+H*0.25*(THEME.treeN||0));
   if(H>100){_clutter=true;for(let i=0;i<Math.round(H*0.6);i++){const f=freeSpot(H,1,keep,6);if(f)bush(f[0],f[1]);}_clutter=false;if(THEME.tree!=='none')for(let i=0;i<Math.round(H*0.12);i++){const f=freeSpot(H,2,keep,6);if(f)tree(f[0],f[1]);}}
   for(let i=0;i<trees;i++){const x=rand(-H+4,H-4),z=rand(-H+4,H-4);if(!blocked(x,z,2)&&!nbHit(x,z,1.5)&&!inLadderZone(x,z,1.5)&&!keep.some(([kx,kz,kr])=>Math.hypot(x-kx,z-kz)<(kr||5)))themedTree(x,z);}
@@ -11570,6 +11571,117 @@ function clDoorway(x0,x1,z,gap,h,mat,alongX=true){/* wall across a corridor with
       const hdl=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.22,0.06),pm(0x9a9a92));hdl.position.set(x1d-sx*0.18,1.15,z+0.7);world.add(hdl);
       for(const hy of[0.45,2.5]){const hg=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.08,0.14),pm(0x2b2b2b));hg.position.set(x0d-sx*0.06,hy,z+0.6);world.add(hg);}}}
   else{clWall(z-0.35,x0,z+0.35,c-g,h,m);}}
+/* ===== 1.1 MAP DRESSING: cover kits, bomb-site props, street detail and wall detail.
+   Everything uses the seeded rng(), so every player in a room gets the same objects. ===== */
+const DR={t:null,m:null};
+function drM(){if(DR.m&&DR.t===THEME_ID)return DR.m;DR.t=THEME_ID;
+  const stripe=canvasTex(64,(c,s)=>{c.fillStyle='#f2c230';c.fillRect(0,0,s,s);c.fillStyle='#1c1c1c';for(let i=-2;i<4;i++){c.beginPath();const o=i*s/2;c.moveTo(o,0);c.lineTo(o+s/4,0);c.lineTo(o+s/4+s,s);c.lineTo(o+s,s);c.closePath();c.fill();}});
+  const xmas=THEME_ID==='xmas';
+  DR.m={conc:Lm({color:0xc4c0b6,map:texConcrete}),concD:Lm({color:0x9a968d,map:texConcrete}),stripe:Lm({map:stripe}),
+    wood:MAT.crate,steel:pm(0x6d747a),dark:pm(0x24272b),rubber:pm(0x1b1b1b),glass:pm(0x2b3542),white:pm(0xe6e3dc),
+    card:pm(0xb38c5c),cardD:pm(0x9c7649),yellow:pm(0xe0a92a),orange:pm(0xd8662a),
+    dump:[pm(0x2f5d3a),pm(0x2e4f78),pm(0x7a2f28)],drum:[pm(0x2c5e8c),pm(0x3d6b3a),pm(0x9a3226),pm(0x6d6f72)],
+    van:xmas?[pm(0x8a1f1f),pm(0x1f5a32),pm(0xe8e6e0)]:[pm(0xe8e6e0),pm(0x2e4f78),pm(0x8a2f2a),pm(0x3f5d3f),pm(0xd9c79a)],
+    cable:pm(0x151515),bulb:new THREE.MeshBasicMaterial({color:0xffe2a0}),
+    cloth:[0xb83a2a,0x2a6fa0,0xd09a2a,0x3a8a5a,0xe8e2d0,0x7a3a8a].map(c=>pm(c,{side:THREE.DoubleSide})),
+    sign:[0x1f2a33,0x6b2a20,0x23452f,0x2a3a5a].map(c=>pm(c)),lamp:new THREE.MeshBasicMaterial({color:0xfff0c8})};
+  return DR.m;}
+/* box helper: collide=true also makes it stop bullets */
+function drB(x,y,z,w,h,d,m,col=true){return solid(x,y,z,w,h,d,m,col,col);}
+/* rotate an offset/size by 90° when rot is set */
+function drR(rot,ox,oz){return rot?[oz,ox]:[ox,oz];}
+function drCyl(r,h,m,x,y,z,axis){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,14),m);c.position.set(x,y,z);if(axis==='x')c.rotation.z=Math.PI/2;if(axis==='z')c.rotation.x=Math.PI/2;c.castShadow=c.receiveShadow=true;world.add(c);return c;}
+
+/* ---- cover kits ---- (x,z = centre; rot swaps the long axis) */
+function kBarrier(x,z,rot,len=4){const M=drM(),n=Math.max(1,Math.round(len/2));for(let i=0;i<n;i++){const t=-n+1+i*2;const[px,pz]=drR(rot,t,0);
+  const[bw,bd]=drR(rot,1.95,0.66),[tw,td]=drR(rot,1.95,0.34),[sw,sd]=drR(rot,1.96,0.36);
+  drB(x+px,0,z+pz,bw,0.32,bd,M.conc);drB(x+px,0.32,z+pz,tw,0.62,td,M.conc);drB(x+px,0.58,z+pz,sw,0.12,sd,M.stripe,false);}}
+function kBigBox(x,z,s=2.1){drB(x,0,z,s,s,s,drM().wood);}
+function kStack(x,z,rot){const M=drM();const P=[[0,0,2],[1.15,0,1],[0,1.15,1],[1.15,1.15,0]];for(const[a,b,lv]of P){const[px,pz]=drR(rot,a-0.57,b-0.57);
+  for(let l=0;l<=lv;l++)if(l<2)drB(x+px,l*1.1,z+pz,1.1,1.1,1.1,M.wood);else drB(x+px,2.2,z+pz,0.9,0.9,0.9,M.wood);}}
+function kPallets(x,z,rot){const M=drM();for(const o of[-0.66,0.66]){const[px,pz]=drR(rot,o,0);const[w,d]=drR(rot,1.22,1.05);const h=0.55+rng()*0.6;
+  drB(x+px,0,z+pz,w,0.14,d,M.wood);drB(x+px,0.14,z+pz,w-0.1,h,d-0.1,rng()<0.5?M.card:M.cardD);if(rng()<0.6)drB(x+px+(rng()-0.5)*0.3,0.14+h,z+pz+(rng()-0.5)*0.3,0.55,0.4,0.5,M.card);}}
+function kDumpster(x,z,rot){const M=drM(),c=pick(M.dump);const[w,d]=drR(rot,1.9,1.15);drB(x,0.12,z,w,1.05,d,c);drB(x,1.17,z,w+0.06,0.07,d+0.06,M.dark,false);
+  for(const s of[-1,1]){const[px,pz]=drR(rot,s*0.75,0);drB(x+px,0,z+pz,0.16,0.12,0.16,M.rubber,false);}}
+function kSpool(x,z,rot){const M=drM();const c=drCyl(0.72,0.9,M.wood,x,0.72,z,rot?'z':'x');worldMeshes.push(c);drCyl(0.28,0.95,M.dark,x,0.72,z,rot?'z':'x');const[w,d]=drR(rot,0.9,1.44);brCol(x,z,w,1.44,d);}
+function kGen(x,z,rot){const M=drM();const[w,d]=drR(rot,1.7,0.95);drB(x,0,z,w,0.95,d,M.yellow);drB(x,0.95,z,w*0.9,0.12,d*0.9,M.dark,false);
+  const[px,pz]=drR(rot,0.6,0);drCyl(0.06,0.5,M.steel,x+px,1.3,z+pz);for(const s of[-1,1]){const[qx,qz]=drR(rot,0,s*(0.48));drB(x+qx,0.3,z+qz,0.5,0.35,0.02,M.dark,false);}}
+function kBarrels(x,z){const M=drM();for(const[a,b]of[[-0.35,-0.3],[0.35,-0.3],[0,0.32]]){const c=drCyl(0.3,0.92,pick(M.drum),x+a,0.46,z+b);worldMeshes.push(c);}brCol(x,z,1.35,0.92,1.25);}
+function kPlanter(x,z){const M=drM();drB(x,0,z,1.8,0.6,1.8,M.concD);try{bush(x,z);}catch(e){}}
+function kForklift(x,z,rot){const M=drM();const[w,d]=drR(rot,1.2,2.0);drB(x,0.2,z,w,1.05,d,M.orange);
+  const[cx,cz]=drR(rot,0,0.95),[mw,md]=drR(rot,1.0,0.12);drB(x+cx,0,z+cz,mw,2.3,md,M.steel,false);
+  for(const s of[-0.3,0.3]){const[fx,fz]=drR(rot,s,1.55),[fw,fd]=drR(rot,0.12,0.95);drB(x+fx,0.06,z+fz,fw,0.06,fd,M.steel,false);}
+  for(const sx of[-1,1])for(const sz of[-1,1]){const[px,pz]=drR(rot,sx*0.5,sz*0.6);drB(x+px,1.25,z+pz,0.06,1.0,0.06,M.dark,false);}
+  drB(x,2.25,z,w,0.06,d*0.7,M.dark,false);for(const sx of[-1,1])for(const sz of[-1,1]){const[px,pz]=drR(rot,sx*0.62,sz*0.65);drCyl(0.26,0.2,M.rubber,x+px,0.26,z+pz,rot?'z':'x');}}
+function kVan(x,z,rot){const M=drM(),c=pick(M.van);const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot?Math.PI/2:0;
+  const add=(geo,m,px,py,pz)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;g.add(o);return o;};
+  add(new THREE.BoxGeometry(2.0,2.05,3.7),c,0,1.4,-0.65);add(new THREE.BoxGeometry(2.0,1.45,1.4),c,0,1.1,1.9);add(new THREE.BoxGeometry(1.9,0.62,0.06),M.glass,0,1.5,2.61);
+  for(const s of[-1,1]){add(new THREE.BoxGeometry(0.04,0.55,0.9),M.glass,s*1.01,1.55,1.85);add(new THREE.BoxGeometry(0.03,0.32,3.3),M.white,s*1.005,1.6,-0.65);}
+  add(new THREE.BoxGeometry(2.05,0.25,0.18),M.dark,0,0.45,2.62);add(new THREE.BoxGeometry(2.05,0.25,0.18),M.dark,0,0.45,-2.52);
+  for(const sx of[-1,1])for(const sz of[-1.55,1.75]){const w=add(new THREE.CylinderGeometry(0.38,0.38,0.26,14),M.rubber,sx*0.9,0.38,sz);w.rotation.z=Math.PI/2;}
+  const kids=g.children.slice(0,2);bgFlat(g);for(const k of kids)worldMeshes.push(k);const[w,d]=drR(rot,2.0,5.25);brCol(x,z,w,2.45,d);}
+function kCar(x,z,rot){try{bgCar(x,z,!!rot,pick(drM().van));}catch(e){kVan(x,z,rot);}}
+/* kit table: [function, half-size for spacing] */
+const DR_KITS=[[kBarrier,2.2],[kStack,1.4],[kPallets,1.5],[kDumpster,1.3],[kSpool,1.0],[kGen,1.1],[kBarrels,0.9],[kPlanter,1.1],[kForklift,1.6],[kVan,2.9],[kCar,2.4],[kBigBox,1.3]];
+
+/* point-to-rectangle checks used for placement */
+function drLow(x,z,m){for(const c of colliders){if(c.minY>2.4)continue;if(x>c.minX-m&&x<c.maxX+m&&z>c.minZ-m&&z<c.maxZ+m)return true;}return false;}
+function drFree(x,z,r,keep,H){if(Math.abs(x)>H-r-2||Math.abs(z)>H-r-2)return false;if(ISL&&!islIn(x,z,r+3))return false;if(drLow(x,z,r+0.6)||nbHit(x,z,r+0.4)||inLadderZone(x,z,r))return false;
+  for(const k of keep)if(Math.hypot(x-k[0],z-k[1])<(k[2]||5)+r)return false;return true;}
+/* scatter kits into free open spots */
+function dressOpen(H,keep,count){let placed=0;for(let i=0;i<count*8&&placed<count;i++){const[fn,r]=DR_KITS[(rng()*DR_KITS.length)|0];const f=[rand(-H+r+3,H-r-3),rand(-H+r+3,H-r-3)];if(!drFree(f[0],f[1],r,keep,H))continue;
+  fn(f[0],f[1],rng()<0.5,fn===kBarrier?rand(3.5,6.5):undefined);keep.push([f[0],f[1],r+1.4]);placed++;}return placed;}
+/* bomb sites: mixed-height cover in a ring around the plant zone (centre stays free). Bot routes keep a 1 m lane. */
+function dressSite(s,keep,H,mir){const kits=[[kStack,1.3],[kBarrels,0.9],[kBigBox,1.15],[kPallets,1.3],[kSpool,1.0],[kBarrier,1.6],[kGen,1.0],[kBigBox,1.15],[kForklift,1.5],[kDumpster,1.2],[kVan,2.7]];
+  const K=keep.filter(k=>Math.hypot(k[0]-s.x,k[1]-s.z)>12||(k[2]||5)<2).map(k=>(k[2]||5)<=1.4?[k[0],k[1],0.7]:k);K.push([s.x,s.z,2.4]);
+  let n=0,ki=0;const a0=rng()*6.28;
+  for(let ring=0;ring<4&&n<8;ring++)for(let j=0;j<18&&n<8;j++){const[fn,r]=kits[ki%kits.length];const ang=a0+j*0.349+ring*0.17,rad=3.4+r+ring*1.7;
+    const x=s.x+Math.cos(ang)*rad*(mir?-1:1),z=s.z+Math.sin(ang)*rad;if(!drFree(x,z,r,K,H))continue;
+    fn(x,z,Math.abs(Math.sin(ang))>0.7,fn===kBarrier?4:undefined);K.push([x,z,r+1.3]);keep.push([x,z,r+1.2]);n++;ki++;}
+  return n;}
+/* ---- street + wall detail (no collision) ---- */
+function drWallHit(x,z){for(const b of BLD_OCC){if(b.y0||b.h<3.5)continue;if(x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ)return b;}return null;}
+function drCable(ax,az,bx,bz,y,kind){const M=drM(),N=8,L=Math.hypot(bx-ax,bz-az),sag=Math.min(1.1,L*0.07);let px=ax,pz=az,py=y;const pts=[];
+  for(let i=1;i<=N;i++){const t=i/N,x=ax+(bx-ax)*t,z=az+(bz-az)*t,yy=y-Math.sin(Math.PI*t)*sag;const dx=x-px,dy=yy-py,dz=z-pz,l=Math.hypot(dx,dy,dz);
+    const c=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.035,l),M.cable);c.position.set((x+px)/2,(yy+py)/2,(z+pz)/2);c.lookAt(x,yy,z);world.add(c);pts.push([(x+px)/2,(yy+py)/2,(z+pz)/2]);px=x;py=yy;pz=z;}
+  if(kind==='lights'){for(const[x,yy,z]of pts){const b=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,5),M.bulb);b.position.set(x,yy-0.08,z);world.add(b);}}
+  if(kind==='cloth'){for(let i=1;i<pts.length-1;i+=2){const[x,yy,z]=pts[i];const f=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.75),pick(M.cloth));f.position.set(x,yy-0.4,z);f.rotation.y=Math.atan2(bx-ax,bz-az)+Math.PI/2;world.add(f);}}}
+function dressStreets(H,maxN){const seen=[];let n=0;const E=NAV_CL.e.split(' ');for(const pr of E){if(n>=maxN)break;const[a,b]=pr.split('-'),A=NAV_CL.n[a],B=NAV_CL.n[b];const L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<4)continue;
+  const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L,nx=-uz,nz=ux;for(let t=3;t<L-2&&n<maxN;t+=7+rng()*5){const cx=A[0]+ux*t,cz=A[1]+uz*t;if(seen.some(p=>Math.hypot(p[0]-cx,p[1]-cz)<6))continue;
+    let d1=0,d2=0,b1=null,b2=null;for(let d=0.5;d<15&&!b1;d+=0.25){b1=drWallHit(cx+nx*d,cz+nz*d);if(b1)d1=d;}for(let d=0.5;d<15&&!b2;d+=0.25){b2=drWallHit(cx-nx*d,cz-nz*d);if(b2)d2=d;}
+    if(!b1||!b2||d1+d2<3.5||d1+d2>22)continue;const y=Math.max(3.9,Math.min(b1.h,b2.h)-0.9);if(y<3.9)continue;seen.push([cx,cz]);n++;
+    const r=rng();drCable(cx+nx*(d1-0.05),cz+nz*(d1-0.05),cx-nx*(d2-0.05),cz-nz*(d2-0.05),y,r<0.35?'lights':r<0.6&&THEME_ID!=='xmas'&&THEME_ID!=='nuke'&&THEME_ID!=='cache'?'cloth':'plain');}}}
+function dressWalls(H,density){const M=drM();for(const b of BLD_OCC){if(b.y0||b.h<4.2)continue;const faces=[[b.minX,0,-1],[b.maxX,0,1],[b.minZ,1,-1],[b.maxZ,1,1]];
+  for(const[c,axis,dir]of faces){const lo=axis===0?b.minZ:b.minX,hi=axis===0?b.maxZ:b.maxX;if(hi-lo<3)continue;
+    for(let t=lo+1.5;t<hi-1.5;t+=4+rng()*4){if(rng()>density)continue;const ox=axis===0?c+dir*1.3:t,oz=axis===0?t:c+dir*1.3;if(Math.abs(ox)>H-1||Math.abs(oz)>H-1||blocked(ox,oz,0.3)||drWallHit(ox,oz))continue;
+      const at=(off,y,w,h,d,m)=>{const px=axis===0?c+dir*(off):t,pz=axis===0?t:c+dir*(off);const W=axis===0?d:w,D=axis===0?w:d;return drB(px,y,pz,W,h,D,m,false);};
+      const k=rng();if(k<0.28){const y=2.3+rng()*Math.max(0.2,b.h-4);at(0.28,y,0.9,0.62,0.5,M.white);at(0.54,y+0.12,0.7,0.36,0.03,M.dark);}
+      else if(k<0.48){at(0.09,0,0.14,b.h-0.3,0.14,M.steel);}
+      else if(k<0.66){at(0.12,2.9,0.32,0.18,0.24,M.dark);const L=at(0.22,2.82,0.26,0.05,0.18,M.lamp);L.castShadow=false;}
+      else if(k<0.84){at(0.05,3.1+rng()*0.6,1.7,0.6,0.07,pick(M.sign));}
+      else{at(0.13,1.0,0.6,0.85,0.24,M.steel);at(0.26,1.15,0.4,0.5,0.02,M.dark);}}}}}
+/* big painted site letter on the wall closest to each site, so you always know where you are */
+function siteWallLetter(L,s){let best=null;for(const b of BLD_OCC){if(b.y0||b.h<4.5)continue;const faces=[[b.minX,0,-1],[b.maxX,0,1],[b.minZ,1,-1],[b.maxZ,1,1]];
+  for(const[c,axis,dir]of faces){const lo=axis===0?b.minZ:b.minX,hi=axis===0?b.maxZ:b.maxX;const along=axis===0?s.z:s.x,t=Math.max(lo+1.6,Math.min(hi-1.6,along));if(hi-lo<3.4)continue;
+    const fx=axis===0?c:t,fz=axis===0?t:c;const toS=axis===0?(s.x-c)*dir:(s.z-c)*dir;if(toS<2)continue;const d=Math.hypot(s.x-fx,s.z-fz);if(d>16)continue;if(!best||d<best.d)best={d,fx,fz,axis,dir};}}
+  if(!best)return;const tex=canvasTex(256,(x,S)=>{x.clearRect(0,0,S,S);x.fillStyle='rgba(240,236,226,.92)';x.beginPath();x.arc(S/2,S/2,S*0.46,0,7);x.fill();x.lineWidth=S*0.05;x.strokeStyle='#ff6a2b';x.stroke();
+    x.fillStyle='#e8541f';x.font='900 '+(S*0.62)+'px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText(L,S/2,S/2+S*0.04);});
+  const p=new THREE.Mesh(new THREE.PlaneGeometry(2.8,2.8),new THREE.MeshLambertMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  p.position.set(best.axis===0?best.fx+best.dir*0.03:best.fx,3.6,best.axis===0?best.fz:best.fz+best.dir*0.03);p.rotation.y=best.axis===0?(best.dir>0?Math.PI/2:-Math.PI/2):(best.dir>0?0:Math.PI);p.userData.noMerge=1;world.add(p);}
+/* battle royale: cover clusters inside every named place + scattered cover in the fields between them */
+function dressBR(){const H=mapH;const keep=[];const nearDoor=(x,z,r)=>{try{return xmNearDoor(x,z,r+1.9);}catch(e){return false;}};
+  const kits=[[kCar,2.4],[kBarrels,0.9],[kPallets,1.3],[kDumpster,1.2],[kStack,1.3],[kBarrier,1.6],[kGen,1.0],[kVan,2.7],[kSpool,1.0],[kForklift,1.5]];
+  let n=0;for(const p of S.pois||[]){const want=Math.round(p.r/3.2);let got=0;for(let i=0;i<want*10&&got<want;i++){const[fn,r]=kits[(rng()*kits.length)|0];
+    const a=rng()*6.283,d=Math.sqrt(rng())*p.r*0.95,x=p.x+Math.cos(a)*d,z=p.z+Math.sin(a)*d;if(!drFree(x,z,r,keep,H)||nearDoor(x,z,r))continue;
+    fn(x,z,rng()<0.5,fn===kBarrier?rand(3.5,6):undefined);keep.push([x,z,r+2.2]);got++;n++;}}
+  const field=[[kBarrels,0.9],[kPallets,1.3],[kSpool,1.0],[kStack,1.3],[kBarrier,1.6],[kCar,2.4]];
+  for(let i=0,got=0;i<600&&got<60;i++){const[fn,r]=field[(rng()*field.length)|0];const x=rand(-H+8,H-8),z=rand(-H+8,H-8);if(!drFree(x,z,r,keep,H)||nearDoor(x,z,r))continue;
+    fn(x,z,rng()<0.5,fn===kBarrier?rand(3.5,6):undefined);keep.push([x,z,r+6]);got++;n++;}
+  return n;}
+function dressClassic(H){const keep=[[0,42,9],[0,-42,9],[0,4,6.5],...BARREL_SPOTS.map(([x,z])=>[x,z,2.2]),...navKeep(),[SITES.A.x,SITES.A.z,3],[SITES.B.x,SITES.B.z,3]];
+  dressSite(SITES.A,keep,H,false);dressSite(SITES.B,keep,H,true);dressOpen(H,keep,34);dressStreets(H,16);dressWalls(H,0.55);
+  for(const L of['A','B'])try{siteWallLetter(L,SITES[L]);}catch(e){}}
+
 function clCrates(x,z,pat){const S2=1.1;for(const[ox,oz,st]of pat){crate(x+ox,z+oz);if(st)solid(x+ox,S2,z+oz,0.9,0.9,0.9,MAT.crate);}}
 /* ===== 0.96 NEW MAP: "Crossroads" — a completely new competitive layout (T north, CT south, A west, B east)
    A Main: T west street → zig-zag corridor with doors → small yard → gate into the open A Courtyard.
@@ -11620,6 +11732,7 @@ function buildClassic(H){
   solidT(-20,0,-35.2,5,1.1,0.6,MAT.ledge,3);solidT(20,0,-35.2,5,1.1,0.6,MAT.ledge,3);
   BARREL_SPOTS=[[-42.5,-25],[-19.5,-25],[42.5,-5.5],[19.5,-25],[-12.5,-9],[12.5,13],[-42.6,-1],[42.6,30],[-3.6,32],[-12,-46]];
   themeProps(H,[[0,42,9],[0,-42,9],[A.x,A.z,11],[B.x,B.z,12],[0,4,7],...BARREL_SPOTS.map(([x,z])=>[x,z,2.2]),...navKeep()]);
+  try{dressClassic(H);}catch(e){console.error('dress',e);}
   barrelsSpawn();
   navBuild(NAV_CL);
 }
@@ -16124,7 +16237,7 @@ function startMatch(mode,opts={}){try{CHM.play(null);}catch(e){}
   rng=mulberry32(opts.seed!==undefined?opts.seed:(Math.random()*1e9)|0);
   {try{lobby3Off();}catch(e){}lobbyLight(false);LOBBY.dust=null;LOBBY.squad=[];LOBBY.shafts=[];LOBBY.ring=null;LOBBY.pad=null;const mi=Math.floor(rng()*MAP_IDS.length);applyTheme(mode==='practice'?'dust2':(opts.map&&MAPS[opts.map]?opts.map:(xmEvent()&&rng()<0.3?'xmas':MAP_IDS[mi])));S.mapId=THEME_ID;showMapName();}
   if(mode==='practice'){buildPractice();scene.fog.near=40;scene.fog.far=170;}
-  else if(mode==='br'){buildIsland(BR_H);scene.fog.near=110;scene.fog.far=600;}
+  else if(mode==='br'){buildIsland(BR_H);try{dressBR();}catch(e){console.error('dressBR',e);}scene.fog.near=110;scene.fog.far=600;}
   else if(mode==='defuse'){buildDefuse();scene.fog.near=45;scene.fog.far=160;}
   else if(smallArenaH()){const H=smallArenaH();spawns.A.set(0,0,H-4);spawns.B.set(0,0,-(H-4));buildArena(H,Math.round(H/3.2),Math.round(H*1.1),{trees:2,lowWalls:Math.round(H/3),keep:[[0,H-4,6],[0,-(H-4),6]],ladderChance:0.2});scene.fog.near=40;scene.fog.far=150;}
   else{spawns.A.set(0,0,43);spawns.B.set(0,0,-43);buildClassic(50);scene.fog.near=45;scene.fog.far=160;}
@@ -18138,8 +18251,8 @@ const FPA_RB={pistol:{rF:[0.62,0.25,-0.74],rR:[0,0.94,0.33],rO:[0.02,-0.012,0.01
 /* per-gun grip contact points (gun frame, metres, from the hand bone): the rigs' hand bones sit near, not on, the grips; rD/lD push the hand off the contact along its palm normal */
 const FPA_VERT={lF:[0.15,0.32,-0.92],lR:[0,0.94,0.35],lp:'vertL',lD:0.026};
 const FPA_RG={ak47:{rG:[-0.013,0.004,0.05],lG:[-0.03,0.022,0.02]},
-  glock:{rG:[-0.018,0.007,0.078],lG:[-0.022,-0.008,0.035]},usp:{rG:[-0.01,0.019,0.075],lG:[-0.011,0.017,0.026]},
-  p250:{rG:[-0.018,-0.012,0.095],lG:[-0.031,-0.023,0.05]},tec9:{rG:[-0.012,0.011,0.048],lG:[-0.009,-0.064,0.031]},
+  glock:{rG:[-0.018,0.007,0.113],lG:[-0.022,-0.008,0.07]},usp:{rG:[-0.01,0.019,0.11],lG:[-0.011,0.017,0.061]},
+  p250:{rG:[-0.018,-0.012,0.13],lG:[-0.031,-0.023,0.085]},tec9:{rG:[-0.012,0.011,0.048],lG:[-0.009,-0.064,0.031]},
   mac10:Object.assign({rG:[-0.01,0.011,0.052],lG:[-0.038,-0.026,0.036]},FPA_VERT),
   mp9:Object.assign({rG:[-0.002,0.005,0.077],lG:[0.004,-0.007,0.015]},FPA_VERT),
   awp:{rG:[0,0.015,0.076],lG:[-0.025,0.01,0.02]}};
