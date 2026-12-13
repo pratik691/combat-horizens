@@ -33,7 +33,9 @@
     "mac": {
       "icon": "build/icon.png",
       "category": "public.app-category.action-games",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
       "artifactName": "CombatHorizens-mac-${arch}.${ext}"
     },
     "dmg": { "title": "Combat Horizens" },

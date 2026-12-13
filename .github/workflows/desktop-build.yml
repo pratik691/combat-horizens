@@ -35,6 +35,11 @@ jobs:
       - run: npm run ${{ matrix.script }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Check Mac signature and disk images
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/mac*/*.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
+          for d in dist/*.dmg; do hdiutil verify "$d"; done
       - name: Attach to release
         working-directory: .
         env:
