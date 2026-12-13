@@ -39,7 +39,8 @@
       "perMachine": false,
       "runAfterFinish": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Combat Horizens"
+      "shortcutName": "Combat Horizens Client",
+      "uninstallDisplayName": "Combat Horizens Client"
     },
     "mac": {
       "icon": "build/icon.png",
