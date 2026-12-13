@@ -1,5 +1,5 @@
 # Builds Combat Horizens for Windows, macOS and Linux and attaches the files to a release.
-# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.0.0.
+# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.1.0. It must match the version in desktop/package.json (v + version).
 name: Desktop builds
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       tag:
         description: Release tag to attach the builds to
         required: true
-        default: v1.0.0
+        default: v1.1.0
 permissions:
   contents: write
 jobs:
@@ -18,10 +18,10 @@ jobs:
         include:
           - os: macos-latest
             script: dist:mac
-            files: desktop/dist/*.dmg desktop/dist/*.zip
+            files: desktop/dist/*.dmg desktop/dist/*.zip desktop/dist/*.blockmap desktop/dist/latest-mac.yml
           - os: ubuntu-latest
             script: dist:linux
-            files: desktop/dist/*.AppImage desktop/dist/*.deb
+            files: desktop/dist/*.AppImage desktop/dist/*.deb desktop/dist/latest-linux.yml
     runs-on: ${{ matrix.os }}
     defaults:
       run:

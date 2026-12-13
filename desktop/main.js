@@ -1,6 +1,55 @@
 // Combat Horizens desktop shell: opens the game in its own window.
-const { app, BrowserWindow, shell, session, Menu } = require('electron');
+const { app, BrowserWindow, shell, session, Menu, dialog } = require('electron');
 const path = require('path');
+let autoUpdater = null;
+try { ({ autoUpdater } = require('electron-updater')); } catch (e) { autoUpdater = null; }
+
+const DOWNLOAD_PAGE = 'https://combat-horizens-download.vercel.app/#download';
+
+// The installed Windows game and the Linux AppImage can update themselves.
+// The Portable exe, the Linux .deb and the Mac app (not Apple-signed yet) only get told a new version is out.
+function canSelfInstall() {
+  if (process.platform === 'win32') return !process.env.PORTABLE_EXECUTABLE_DIR;
+  if (process.platform === 'linux') return !!process.env.APPIMAGE;
+  return false;
+}
+
+function setupUpdates(win) {
+  if (!autoUpdater || !app.isPackaged) return;
+  const self = canSelfInstall();
+  autoUpdater.autoDownload = self;          // download in the background, only the changed parts
+  autoUpdater.autoInstallOnAppQuit = self;  // "Later" still installs it when you close the game
+  autoUpdater.logger = null;
+  let told = '';
+
+  autoUpdater.on('update-available', info => {
+    if (self || told === info.version) return;
+    told = info.version;
+    dialog.showMessageBox(win, {
+      type: 'info', title: 'Update available',
+      message: `Combat Horizens ${info.version} is out`,
+      detail: 'Download the new version to get the latest features and fixes. Your progress stays saved.',
+      buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1
+    }).then(r => { if (r.response === 0) shell.openExternal(DOWNLOAD_PAGE); }).catch(() => {});
+  });
+
+  autoUpdater.on('update-downloaded', info => {
+    if (told === info.version) return;
+    told = info.version;
+    dialog.showMessageBox(win, {
+      type: 'info', title: 'Update ready',
+      message: `Combat Horizens ${info.version} is ready to install`,
+      detail: 'Restart now to update, or keep playing and it will install when you close the game.',
+      buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1
+    }).then(r => { if (r.response === 0) setImmediate(() => autoUpdater.quitAndInstall(true, true)); }).catch(() => {});
+  });
+
+  // No internet or GitHub down: just try again later, never bother the player.
+  autoUpdater.on('error', () => {});
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
 
 // Smoother rendering on most PCs.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -47,7 +96,7 @@ function createWindow() {
     if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
   });
 
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { win.show(); setupUpdates(win); });
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
 }
 

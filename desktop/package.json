@@ -1,7 +1,7 @@
 {
   "name": "combat-horizens",
   "productName": "Combat Horizens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Combat Horizens: tactical first-person shooter",
   "author": "Combat Horizens",
   "homepage": "https://combat-horizens.vercel.app",
@@ -20,11 +20,21 @@
   "build": {
     "appId": "com.combathorizens.game",
     "productName": "Combat Horizens",
-    "files": ["main.js", "app/**"],
-    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "main.js",
+      "app/**"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "afterPack": "scripts/adhoc-sign.js",
-    "win": { "icon": "build/icon.png" },
-    "portable": { "artifactName": "CombatHorizens-Portable.exe" },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "CombatHorizens-Portable.exe"
+    },
     "nsis": {
       "artifactName": "CombatHorizens-Setup.exe",
       "oneClick": false,
@@ -39,12 +49,25 @@
       "gatekeeperAssess": false,
       "artifactName": "CombatHorizens-mac-${arch}.${ext}"
     },
-    "dmg": { "title": "Combat Horizens" },
+    "dmg": {
+      "title": "Combat Horizens"
+    },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game",
       "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
       "artifactName": "CombatHorizens-linux-${arch}.${ext}"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "pratik691",
+        "repo": "combat-horizens",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }
