@@ -1,0 +1,42 @@
+# Builds Combat Horizens for Windows, macOS and Linux and attaches the files to a release.
+# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.0.0.
+name: Desktop builds
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the builds to
+        required: true
+        default: v1.0.0
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            script: dist:mac
+            files: desktop/dist/*.dmg desktop/dist/*.zip
+          - os: ubuntu-latest
+            script: dist:linux
+            files: desktop/dist/*.AppImage desktop/dist/*.deb
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: npm run ${{ matrix.script }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Attach to release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.tag }}" ${{ matrix.files }} --clobber

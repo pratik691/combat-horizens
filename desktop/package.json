@@ -1,0 +1,47 @@
+{
+  "name": "combat-horizens",
+  "productName": "Combat Horizens",
+  "version": "1.0.0",
+  "description": "Combat Horizens: tactical first-person shooter",
+  "author": "Combat Horizens",
+  "homepage": "https://combat-horizens.vercel.app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64",
+    "dist:win": "electron-builder --win portable nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.combathorizens.game",
+    "productName": "Combat Horizens",
+    "files": ["main.js", "app/**"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "icon": "build/icon.png" },
+    "portable": { "artifactName": "CombatHorizens-Portable.exe" },
+    "nsis": {
+      "artifactName": "CombatHorizens-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.action-games",
+      "identity": null,
+      "artifactName": "CombatHorizens-mac-${arch}.${ext}"
+    },
+    "dmg": { "title": "Combat Horizens" },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Game",
+      "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
+      "artifactName": "CombatHorizens-linux-${arch}.${ext}"
+    }
+  }
+}
