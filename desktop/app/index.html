@@ -2747,8 +2747,8 @@ vmScene.add(new THREE.HemisphereLight(0xfff2dd,0x6b5a40,0.85));{const vd=new THR
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();vmCam.aspect=w/h;vmCam.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
 if(!save.gfxV){save.gfxV=1;if(!save.qual||save.qual==='auto'||save.qual==='low'||save.qual==='medium')save.qual='high';save.vid=Object.assign({},save.vid||{},{hdr:'quality',shadowq:'vhigh',detail:'high',fx:'high',filter:'aniso16'});try{localStorage.setItem('dustline_v1',JSON.stringify(save));}catch(e){}}
-setTimeout(()=>{try{vlowFirstRun();}catch(e){}const q=save.qual||'auto';setQuality(q==='auto'?(MOB?'medium':'high'):q);if(q==='vlow'){try{vlowEnter();}catch(e){}}},0);
-setTimeout(()=>{try{if(save.gfx4k!==1){save.gfx4k=1;const mob=typeof touchCapable==='function'&&touchCapable();if(!mob&&gpuStrong()){save.vid=Object.assign({},save.vid||{},{res:'4k',shadowq:'ultra'});}persist();if(typeof applyVideo==='function')applyVideo();}}catch(e){}},0);
+setTimeout(()=>{try{if(save.agV!==1){save.agV=1;if((save.qual||'auto')==='auto'&&save.vid&&save.vid.res==='4k'){save.vid.res='native';if(save.vid.shadowq==='ultra')save.vid.shadowq='auto';}}}catch(e){}try{vlowFirstRun();}catch(e){}const q=save.qual||'auto';if(q==='auto')agStart();else setQuality(q);if(q==='vlow'){try{vlowEnter();}catch(e){}}},0);
+setTimeout(()=>{try{if(save.gfx4k!==1){save.gfx4k=1;const mob=typeof touchCapable==='function'&&touchCapable();if(!mob&&gpuStrong()&&save.qual==='high'){save.vid=Object.assign({},save.vid||{},{res:'4k',shadowq:'ultra'});}persist();if(typeof applyVideo==='function')applyVideo();}}catch(e){}},0);
 
 /* ================= TEXTURES / MATERIALS ================= */
 function canvasTex(size,draw,h){const c=document.createElement('canvas');c.width=size;c.height=h||size;draw(c.getContext('2d'),size,h||size);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}
@@ -16494,21 +16494,40 @@ const GFXW={t:0,shown:0};
 function gfxSlowCheck(ms){if(GFXW.shown||S.state!=='game'||S.paused||((save.qual||'high')==='low'||save.qual==='vlow'))return;if(PERF.fps&&PERF.fps<20)GFXW.t+=ms;else GFXW.t=Math.max(0,GFXW.t-ms*0.5);
   if(GFXW.t>12000){GFXW.shown=1;try{frToast('Running slowly on this device. For smoother play, set Settings → Graphics to Low or Very low.',7000);}catch(e){}}}
 const PERF={ema:16,t:0,n:0,fpsT:0,fps:0,dyn:1};
+/* ---- Auto graphics 2 ---- */
+const AG_T=[['high',1],['high',0.85],['medium',1],['medium',0.8],['low',1],['low',0.8],['low',0.65]];
+const AG={tier:-1,t:0,sum:0,n:0,slow:0,good:0,settle:0,block:{},probe:-1,probeT:0};
+function agOn(){return (save.qual||'auto')==='auto';}
+function agFirstTier(){let strong=false;try{strong=gpuStrong();}catch(e){}if(MOB)return 4;return strong?0:2;}
+function agApply(t,why){t=Math.max(0,Math.min(AG_T.length-1,t|0));const [q,d]=AG_T[t];AG.tier=t;PERF.dyn=d;
+ if(qualNow!==q)setQuality(q);else{try{applyPixelRatio();}catch(e){}}
+ AG.settle=performance.now()+2500;AG.t=AG.sum=AG.n=AG.slow=0;AG.good=0;
+ if(save.agTier!==t){save.agTier=t;try{persist();}catch(e){}}}
+function agStart(){const f=agFirstTier(),t=Number.isInteger(save.agTier)?Math.min(f,Math.max(0,save.agTier-1)):f;AG.block={};AG.probe=-1;AG.tier=-1;agApply(t,'start');}
+function agFrame(ms){if(!agOn()||AG.tier<0)return;const now=performance.now();
+ if(document.hidden||(S.state!=='game'&&S.state!=='menu')||S.paused||now<AG.settle||ms>250){return;}
+ let cap=0;try{cap=parseInt(vid().fps,10)||0;}catch(e){}const T=cap&&cap<60?1000/cap:16.7;
+ AG.sum+=ms;AG.n++;if(ms>T*1.45)AG.slow++;AG.t+=ms;if(AG.t<1500)return;
+ const avg=AG.sum/Math.max(1,AG.n),slowFrac=AG.slow/Math.max(1,AG.n);AG.t=AG.sum=AG.n=AG.slow=0;
+ // a probe (one step up) that fails within 30 s is undone and that step is blocked for 5 minutes
+ if(avg>T*1.26||slowFrac>0.3){AG.good=0;
+  if(AG.probe===AG.tier&&now-AG.probeT<30000){AG.block[AG.tier]=now+300000;AG.probe=-1;}
+  if(AG.tier<AG_T.length-1)agApply(AG.tier+(avg>T*2.1?2:1),'slow');return;}
+ if(avg<T*1.07&&slowFrac<0.08){AG.good+=1500;
+  if(AG.good>=10000&&AG.tier>0){const up=AG.tier-1;if(!(AG.block[up]>now)){AG.probe=up;AG.probeT=now;agApply(up,'probe');}else AG.good=0;}}
+ else AG.good=Math.max(0,AG.good-1500);}
+
 function pingOf(e){if(!e||!e.human&&!e.isPlayer)return 0;const id=e.isPlayer?NET.myId:e.id;if(NET.role==='host'&&(id==='h'||e.isPlayer))return 0;const v=PING.map[id];return v===undefined?-1:v;}
 function pingHud(){const el=$('pingTag');if(!el)return;if(!NET.role||S.state!=='game'){el.style.display='none';return;}
   el.style.display='block';if(NET.role==='host'){el.textContent='HOST';el.style.color='#9fe8ff';return;}
   const ms=PING.map[NET.myId],stale=performance.now()-PING.t>7000;if(ms===undefined||stale){el.textContent='PING …';el.style.color='#bbb';return;}
   el.textContent='PING '+ms+' ms';el.style.color=ms<60?'#8dff9d':ms<120?'#ffd34d':'#ff6b5f';}
-function perfTick(rawMs){PERF.ema+=(Math.min(rawMs,100)-PERF.ema)*0.05;PERF.n++;PERF.fpsT+=rawMs;
-  if(PERF.fpsT>=500){try{pingHud();}catch(e){}PERF.fps=Math.round(PERF.n*1000/PERF.fpsT);PERF.n=0;PERF.fpsT=0;const el=$('fpsTag');if(el){el.style.display=save.showFps?'block':'none';if(save.showFps)el.textContent=PERF.fps+' FPS · '+qualNow;}}
+function perfTick(rawMs){try{agFrame(rawMs);}catch(e){}PERF.ema+=(Math.min(rawMs,100)-PERF.ema)*0.05;PERF.n++;PERF.fpsT+=rawMs;
+  if(PERF.fpsT>=500){try{pingHud();}catch(e){}PERF.fps=Math.round(PERF.n*1000/PERF.fpsT);PERF.n=0;PERF.fpsT=0;const el=$('fpsTag');if(el){el.style.display=save.showFps?'block':'none';if(save.showFps)el.textContent=PERF.fps+' FPS · '+qualNow+(agOn()?' · auto '+Math.round(PERF.dyn*100)+'%':'');}}
   gfxSlowCheck(rawMs);try{vlowTick();}catch(e){}if((S.state!=='game'&&S.state!=='menu')||document.hidden)return;PERF.t+=rawMs;if(PERF.t<2000)return;PERF.t=0;
   if((save.qual||'auto')!=='auto'){/* fixed quality: still protect the frame rate by trading resolution (never quality) */
     if(vid().dynres!=='off'){if(PERF.ema>25&&PERF.dyn>0.61){PERF.dyn=Math.max(0.6,PERF.dyn-0.1);applyPixelRatio();}else if(PERF.ema<15&&PERF.dyn<1){PERF.dyn=Math.min(1,PERF.dyn+0.1);applyPixelRatio();}}return;}
-  /* Auto graphics: step quality down when frames take > 26 ms (under ~38 FPS); at Low, keep lowering the render
-     resolution (down to 60%) — and climb back up when there is headroom */
-  if(PERF.ema>26){if(qualNow!=='low')setQuality(qualNow==='high'?'medium':'low');else if(PERF.dyn>0.61){PERF.dyn=Math.max(0.6,PERF.dyn-0.1);applyPixelRatio();}}
-  else if(PERF.ema<17&&PERF.dyn<1){PERF.dyn=Math.min(1,PERF.dyn+0.1);applyPixelRatio();}
-  else if(PERF.ema<11&&PERF.dyn>=1&&qualNow!=='high'&&!(MOB&&qualNow==='medium'))setQuality(qualNow==='low'?'medium':'high');}
+  /* Auto graphics is handled per frame by agFrame() */ }
 /* animation LOD: soldiers far from the camera, or behind it, animate at 1/3 – 1/6 rate (pose holds between updates) */
 const LOD={t:0,n:0};const _lodV=new V3();
 function lodTick(dt){LOD.t+=dt;if(LOD.t<0.25)return;LOD.t=0;let n=0;camera.getWorldDirection(_lodV);const fx=_lodV.x,fz=_lodV.z,cx=camera.position.x,cz=camera.position.z;
@@ -16685,7 +16704,7 @@ var POWER={low:false};
 function powerOn(){const m=vid().power;return m==='on'||(m==='auto'&&!!POWER&&POWER.low);}
 try{if(navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>{const lo=!b.charging&&b.level<=0.2;if(lo!==POWER.low){POWER.low=lo;try{applyVideo();}catch(e){}}};b.addEventListener('levelchange',f);b.addEventListener('chargingchange',f);f();}).catch(()=>{});}catch(e){}
 function vidScale(){return ({off:1,uq:0.77,q:0.67,bal:0.59,perf:0.5}[vid().fsr]||1)*(powerOn()?0.8:1);}
-function applyPixelRatio(){const Q=QUAL[qualNow]||QUAL.high;let pr=Math.min(window.devicePixelRatio||1,Q.pr,MOB?1.5:2)*vidScale()*((typeof PERF!=='undefined'&&PERF.dyn)||1);const tw=resTarget();if(tw){const w=Math.max(320,window.innerWidth||1280);pr=Math.max(pr,Math.min(4,tw/w));}renderer.setPixelRatio(pr);if(typeof resize==='function')resize();}
+function applyPixelRatio(){const Q=QUAL[qualNow]||QUAL.high;let pr=Math.min(window.devicePixelRatio||1,Q.pr,MOB?1.5:2)*vidScale()*((typeof PERF!=='undefined'&&PERF.dyn)||1);const tw=(agOn()&&AG.tier>0)?0:resTarget();if(tw){const w=Math.max(320,window.innerWidth||1280);pr=Math.max(pr,Math.min(4,tw/w));}renderer.setPixelRatio(pr);if(typeof resize==='function')resize();}
 let _resT=0;window.addEventListener('resize',()=>{if(!resTarget())return;clearTimeout(_resT);_resT=setTimeout(()=>{try{applyPixelRatio();}catch(e){}},200);});
 function applyShadowQ(){const V=vid();if(typeof sun==='undefined')return;if(V.shadowq==='auto'){const sh=(QUAL[qualNow]||QUAL.high).sh;if(sun.shadow.mapSize.x!==sh){sun.shadow.mapSize.set(sh,sh);sunShadowFit(sh);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}return;}const sh=Math.min({ultra:8192,vhigh:4096,high:2048,medium:1024,low:512}[V.shadowq]||2048,(renderer.capabilities&&renderer.capabilities.maxTextureSize)||4096);if(sun.shadow.mapSize.x===sh)return;sun.shadow.mapSize.set(sh,sh);sunShadowFit(sh);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
 function vidAniso(){const f=vid().filter;const mx=renderer.capabilities.getMaxAnisotropy?renderer.capabilities.getMaxAnisotropy():1;return Math.min(mx,{bilinear:1,trilinear:1,aniso4:4,aniso8:8,aniso16:16}[f]||1);}
@@ -19158,7 +19177,7 @@ document.querySelectorAll('.stabs button').forEach(b=>b.onclick=()=>{document.qu
 function openSettings(){renderVidUI();try{$('sMusic').value=save.music==='off'?'off':'on';$('sMusVol').value=save.musicVol!=null?save.musicVol:0.5;$('vMus').textContent=Math.round((save.musicVol!=null?save.musicVol:0.5)*100)+'%';}catch(e){}try{$('sWeight').value=save.weightMode||'normal';$('sWeightNote').textContent=weightNote();}catch(e){}$('sUpd').value=save.updUrl||'';$('sTsize').value=save.touchSize||1;$('vTsize').textContent=Math.round((save.touchSize||1)*100)+'%';$('sTouch').value=save.touchMode||'auto';$('sTsens').value=save.touchSens||1;$('vTsens').textContent=(+(save.touchSens||1)).toFixed(2);$('sReload').value=save.reloadMode||'auto';$('sAim').value=save.aimAssist||'auto';$('sAnn').checked=save.announcer!==false;$('s3d').checked=save.audio3d!==false;$('sUiS').checked=save.uiSnd!==false;$('sPsens').value=save.padSens||1;$('vPsens').textContent=(+(save.padSens||1)).toFixed(2);$('sPinv').checked=!!save.padInv;$('sPdz').value=save.padDZ||0.16;$('vPdz').textContent=Math.round((save.padDZ||0.16)*100)+'%';$('sPvib').checked=save.padVib!==false;gpStatus();$('sAutoEmpty').checked=save.autoEmpty!==false;setTimeout(syncXhUI,0);$('sQual').value=save.qual||'auto';$('sFps').checked=!!save.showFps;const minor=(save.age||18)<16;$('sBlood').checked=bloodOn();$('sBlood').disabled=minor;$('sProf').textContent=save.name+(save.age?' · age '+save.age:'')+(minor?' · blood off (under 16)':'');$('sDmg').checked=!!save.dmgNums;$('sSens').value=save.sens;$('sFov').value=save.fov;$('sVol').value=save.vol;$('sXh').value=save.xh;syncSetLabels();$('settings').classList.remove('hidden');}
 function syncSetLabels(){$('vSens').textContent=(+save.sens).toFixed(2);$('vFov').textContent=save.fov+'°';$('vVol').textContent=Math.round(save.vol*100)+'%';}
 $('sSens').oninput=e=>{save.sens=+e.target.value;syncSetLabels();persist();};
-$('sQual').onchange=e=>{const was=save.qual;save.qual=e.target.value;setQuality(save.qual==='auto'?'high':save.qual);if(save.qual==='vlow'&&was!=='vlow')vlowEnter();else if(was==='vlow'&&save.qual!=='vlow')vlowLeave();persist();};
+$('sQual').onchange=e=>{const was=save.qual;save.qual=e.target.value;if(save.qual==='auto')agStart();else{PERF.dyn=1;setQuality(save.qual);try{applyPixelRatio();}catch(e){}}if(save.qual==='vlow'&&was!=='vlow')vlowEnter();else if(was==='vlow'&&save.qual!=='vlow')vlowLeave();persist();};
 $('sTsize').oninput=e=>{save.touchSize=+e.target.value;$('vTsize').textContent=Math.round(save.touchSize*100)+'%';persist();};
 $('sTouch').onchange=e=>{save.touchMode=e.target.value;persist();};$('sTsens').oninput=e=>{save.touchSens=+e.target.value;$('vTsens').textContent=save.touchSens.toFixed(2);persist();};
 $('sReload').onchange=e=>{save.reloadMode=e.target.value;persist();};$('sWeight').onchange=e=>{save.weightMode=e.target.value;persist();$('sWeightNote').textContent=weightNote();sfx('click');};$('sAim').onchange=e=>{save.aimAssist=e.target.value;persist();};$('sAnn').onchange=e=>{save.announcer=e.target.checked;persist();if(e.target.checked)announce('Announcer on');};$('s3d').onchange=e=>{save.audio3d=e.target.checked;persist();};$('sUiS').onchange=e=>{save.uiSnd=e.target.checked;persist();};$('sPsens').oninput=e=>{save.padSens=+e.target.value;$('vPsens').textContent=save.padSens.toFixed(2);persist();};$('sPinv').onchange=e=>{save.padInv=e.target.checked;persist();};$('sPdz').oninput=e=>{save.padDZ=+e.target.value;$('vPdz').textContent=Math.round(save.padDZ*100)+'%';persist();};
