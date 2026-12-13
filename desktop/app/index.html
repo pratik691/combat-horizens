@@ -2341,8 +2341,8 @@ bootStep(6,'LOADING TEXTURES');setTimeout(function(){window.bootDone&&window.boo
   <label>CONFIRM PASSWORD<input id="suPw2" type="password" maxlength="32" placeholder="Type it again" autocomplete="new-password"></label></div>
   <div class="pwmeter"><i id="suPwM"></i></div>
   <div class="err" id="suErr"></div>
-  <button class="btn pri" id="suGo">CREATE ACCOUNT ▸</button>
-  <div class="note" style="text-align:center">Your account is saved on this device and locked with your password. Blood effects are switched off for players under 16.</div>
+  <button class="btn pri" id="suGo">CREATE ACCOUNT ▸</button> <button class="btn" id="suCloudIn" type="button" style="margin-top:8px;width:100%">Already played on another device? SIGN IN</button>
+  <div class="note" style="text-align:center">Your account is saved on this device and backed up online, locked with your password. Blood effects are switched off for players under 16.</div>
 </div></div>
 <div id="lockScr" class="hidden"><div class="su-box lk-box">
   <div class="av-img big" id="lkAv"></div><div class="lk-name" id="lkName"></div><div class="lk-sub" id="lkSub">Enter your password to continue</div>
@@ -18777,6 +18777,86 @@ $('avFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files
 $('camZoom').addEventListener('input',e=>{AV.zoom=+e.target.value;camDraw();});
 $('camSnap').onclick=camSnap;$('camUse').onclick=camUse;$('camCancel').onclick=camClose;$('camRetake').onclick=()=>camOpen(AV.target);$('camGal').onclick=()=>{const t=AV.target;camClose();avPickFile(t);};
 $('suCam').onclick=()=>camOpen('setup');$('suPick').onclick=()=>avPickFile('setup');$('suAvX').onclick=()=>{AV.pending='';avRefresh();};
+/* ---- cloud accounts (Supabase) ---- */
+const CLOUD=(function(){
+ const URL0="https://ameewbjiggnvaczjahav.supabase.co",KEY="sb_publishable_uo9i1Ol-JPGI2v7ZbfGBLQ_HwNWh9KZ";
+ const LOCAL_ONLY=['pw','rec','av','age','cloud','stay','acctId','newAcct'];
+ let ensuring=false,pendPw=null,pendRec=null,saveT=0,busy=false,again=false,lastSent='';
+ async function rpc(fn,args,keepalive){const r=await fetch(URL0+'/rest/v1/rpc/'+fn,{method:'POST',keepalive:!!keepalive,headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(args||{})});if(!r.ok)throw new Error('HTTP '+r.status);const t=await r.text();return t?JSON.parse(t):null;}
+ function clean(){const o={};for(const k in save)if(!LOCAL_ONLY.includes(k))o[k]=save[k];return o;}
+ function canon(v){if(Array.isArray(v))return '['+v.map(canon).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v);}
+ let quiet=false;
+ function linked(){return !!(save.cloud&&save.cloud.token);}
+ function setLinked(res,user){save.cloud={token:res.token,user:user||res.username,rev:res.rev||0};}
+ async function push(keepalive){if(!linked()||quiet)return;const body=canon(clean());if(body===lastSent)return;
+  if(busy){again=true;return;}busy=true;
+  try{const res=await rpc('ch_save',{p_token:save.cloud.token,p_save:clean()},keepalive);
+   if(res&&res.error==='signed_out'){save.cloud={off:'signed_out',user:save.cloud.user};_persist0();ui();}
+   else if(res&&res.rev!=null){lastSent=body;save.cloud.rev=res.rev;_persist0();}}
+  catch(e){}finally{busy=false;if(again){again=false;queue();}}}
+ function queue(){if(!linked())return;clearTimeout(saveT);saveT=setTimeout(()=>push(false),4000);}
+ async function ensure(pw){ // link this profile to an online account (register, or sign in if the name is ours)
+  if(linked()||!save.profile||!pw||ensuring)return;ensuring=true;
+  try{let res=await rpc('ch_register',{p_username:save.name,p_password:pw,p_recovery:pendRec,p_save:clean()});
+   if(res&&res.token){setLinked(res,save.name);lastSent='';_persist0();ui();return;}
+   if(res&&res.error==='name_taken'){const li=await rpc('ch_login',{p_username:save.name,p_password:pw});
+    if(li&&li.token){setLinked(li,li.username);_persist0();ui();if(pendRec)rpc('ch_update_secrets',{p_token:li.token,p_recovery:pendRec}).catch(()=>{});push(false);return;}
+    save.cloud={off:'name_taken'};_persist0();ui();frToast('Cloud save is off: the name "'+save.name+'" is already used online. Change your username to back up your progress.');}
+  }catch(e){}finally{pendRec=null;ensuring=false;}}
+ function applyCloud(res,user,pw){const keep={acctId:save.acctId,av:save.av,age:save.age,stay:save.stay},tok=res.token||(save.cloud&&save.cloud.token);
+  for(const k of Object.keys(save))if(!LOCAL_ONLY.includes(k))delete save[k];
+  Object.assign(save,res.save||{},keep);save.name=user;save.profile=1;delete save.newAcct;
+  if(pw)_pwSet0(pw);setLinked({token:tok,rev:res.rev},user);lastSent=canon(clean());quiet=true;_persist0();try{acctSync();}catch(e){}
+  try{sessionStorage.setItem('ch_unlocked',save.acctId);}catch(e){}}
+ async function startup(){if(!linked())return;
+  try{const res=await rpc('ch_load',{p_token:save.cloud.token});
+   if(res&&res.error==='signed_out'){save.cloud={off:'signed_out',user:save.cloud.user};_persist0();ui();return;}
+   if(!res||!res.save)return;const same=canon(res.save)===canon(clean());
+   if(same||res.rev<=(save.cloud.rev||0)){if(same){lastSent=canon(clean());save.cloud.rev=res.rev;_persist0();}queue();return;}
+   if(Object.keys(res.save).length){applyCloud(res,res.username);frToast('Loaded your newer progress from the cloud.');setTimeout(()=>acctReload(),600);}}catch(e){}}
+ // ---- small dialog ----
+ function dlg(title,fields,goLabel,onGo,extra){const w=document.createElement('div');
+  w.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(3,6,12,.78);display:flex;align-items:center;justify-content:center;font-family:inherit';
+  let h='<div style="background:#111824;border:1px solid #2b3a52;border-radius:12px;padding:22px 24px;width:min(360px,92vw);color:#e8eef6;box-shadow:0 20px 60px #000a"><div style="font-weight:800;letter-spacing:.08em;color:#ffb547;margin-bottom:12px">'+title+'</div>';
+  for(const f of fields)h+='<label style="display:block;font-size:11px;letter-spacing:.1em;color:#8fa3bd;margin:8px 0 4px">'+f.label+'</label><input data-k="'+f.k+'" type="'+(f.type||'text')+'" maxlength="'+(f.max||32)+'" autocomplete="off" style="width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid #2b3a52;background:#0a0f18;color:#fff;font:inherit">';
+  h+='<div data-err style="color:#ff6b6b;font-size:12px;min-height:16px;margin:8px 0"></div><button data-go class="btn pri" style="width:100%">'+goLabel+'</button>'+(extra?'<button data-x2 class="btn" style="width:100%;margin-top:8px">'+extra.label+'</button>':'')+'<button data-x class="btn" style="width:100%;margin-top:8px">Cancel</button></div>';
+  w.innerHTML=h;document.body.appendChild(w);const q=x=>w.querySelector(x),val=()=>{const o={};w.querySelectorAll('input').forEach(i=>o[i.dataset.k]=i.value);return o;};
+  const close=()=>w.remove(),err=m=>{q('[data-err]').textContent=m||'';};
+  q('[data-x]').onclick=close;if(extra)q('[data-x2]').onclick=()=>{close();extra.go();};
+  const go=async()=>{const b=q('[data-go]');if(b.disabled)return;b.disabled=true;err('');try{await onGo(val(),err,close);}catch(e){err('Could not reach the server. Check your internet and try again.');}b.disabled=false;};
+  q('[data-go]').onclick=go;w.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')go();}));
+  setTimeout(()=>{const i=w.querySelector('input');i&&i.focus();},50);return w;}
+ function signInDlg(){dlg('SIGN IN TO YOUR ACCOUNT',[{k:'u',label:'USERNAME',max:14},{k:'p',label:'PASSWORD',type:'password'}],'SIGN IN ▸',async(v,err)=>{
+   const u=v.u.trim().replace(/\s+/g,' ');if(!u||!v.p)return err('Enter your username and password.');
+   const res=await rpc('ch_login',{p_username:u,p_password:v.p});
+   if(res&&res.error==='locked')return err('Too many wrong tries. Wait 15 minutes.');
+   if(!res||!res.token)return err('Wrong username or password.');
+   if(acctReg().list.find(x=>x.id!==save.acctId&&(x.name||'').toLowerCase()===res.username.toLowerCase()))return err('That account is already on this device. Use Switch account.');
+   applyCloud(res,res.username,v.p);frToast('Signed in. Loading your progress…');setTimeout(()=>acctReload(),400);
+  },{label:'Forgot password? Use recovery code',go:resetDlg});}
+ function resetDlg(){dlg('RESET PASSWORD',[{k:'u',label:'USERNAME',max:14},{k:'c',label:'RECOVERY CODE',max:12},{k:'p',label:'NEW PASSWORD',type:'password'}],'RESET & SIGN IN ▸',async(v,err)=>{
+   if(v.p.length<6)return err('New password must be at least 6 characters.');
+   const res=await rpc('ch_reset_password',{p_username:v.u.trim(),p_recovery:v.c,p_new_password:v.p});
+   if(res&&res.error==='locked')return err('Too many wrong tries. Wait 15 minutes.');
+   if(!res||!res.token)return err('Wrong username or recovery code.');
+   applyCloud(res,res.username,v.p);frToast('Password changed. Loading your progress…');setTimeout(()=>acctReload(),400);});}
+ function linkDlg(){dlg('TURN ON CLOUD SAVE',[{k:'p',label:'YOUR PASSWORD',type:'password'}],'BACK UP MY PROGRESS ▸',async(v,err,close)=>{
+   if(!_pwCheck0(v.p))return err('Wrong password.');save.cloud=null;await ensure(v.p);
+   if(linked()){close();frToast('Cloud save is on. Your progress is backed up.');}else if(save.cloud&&save.cloud.off==='name_taken'){close();}else err('Could not reach the server. Try again later.');});}
+ // ---- lobby button shown while this profile is not backed up ----
+ let btnEl=null;function ui(){if(!btnEl){btnEl=document.createElement('button');btnEl.className='btn';btnEl.id='cloudBtn';
+   btnEl.style.cssText='position:fixed;left:14px;bottom:14px;z-index:60;font-size:12px;padding:7px 12px;opacity:.92';btnEl.onclick=linkDlg;document.body.appendChild(btnEl);}
+  const show=!!save.profile&&!linked();btnEl.textContent=save.cloud&&save.cloud.off==='signed_out'?'☁ Signed out of cloud save. Sign in again':'☁ Turn on cloud save';btnEl.style.display=show?'':'none';}
+ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){clearTimeout(saveT);push(true);}});
+ addEventListener('pagehide',()=>{clearTimeout(saveT);push(true);});
+ return{queue,ensure,startup,ui,signInDlg,linked,setPend(pw){pendPw=pw;},setRec(c){pendRec=c;},takePend(){const p=pendPw;pendPw=null;return p;},
+  async changed(pw,rec){if(!linked())return;try{const r=await rpc('ch_update_secrets',{p_token:save.cloud.token,p_new_password:pw||null,p_recovery:rec||null});if(r&&r.error==='signed_out'){save.cloud={off:'signed_out'};_persist0();ui();}}catch(e){}}};
+})();
+const _persist0=persist,_pwSet0=pwSet,_pwCheck0=pwCheck,_recNew0=recNew;
+persist=function(){_persist0();CLOUD.queue();};
+pwSet=function(pw){_pwSet0(pw);if(CLOUD.linked())CLOUD.changed(pw,null);else{CLOUD.setPend(pw);setTimeout(()=>CLOUD.ensure(CLOUD.takePend()),0);}};
+recNew=function(){const c=_recNew0();if(CLOUD.linked())CLOUD.changed(null,c);else CLOUD.setRec(c);return c;};
+pwCheck=function(pw){const ok=_pwCheck0(pw);if(ok&&!CLOUD.linked()&&!(save.cloud&&save.cloud.off==='name_taken'))setTimeout(()=>CLOUD.ensure(pw),0);return ok;};
 /* ---- account registry (several accounts on one device) ---- */
 function acctReg(){let r=null;try{r=JSON.parse(localStorage.getItem('ch_accts')||'null');}catch(e){}if(!r||!Array.isArray(r.list))r={cur:null,list:[]};return r;}
 function acctRegSave(r){try{localStorage.setItem('ch_accts',JSON.stringify(r));}catch(e){}}
@@ -20290,7 +20370,7 @@ function submitSetup(){const mode=$('setup').dataset.mode||'create';const n=$('s
   let code=null;if(mode!=='edit'){pwSet(pw);code=recNew();}persist();acctSync();try{sessionStorage.setItem('ch_unlocked',save.acctId);}catch(e){}
   $('setup').classList.add('hidden');initAudio();sfx('buy');renderMenu();avRefresh();
   const after=()=>{if(_pendingWelcome){_pendingWelcome=false;showWelcome();}};if(code)recShow(code,after);else after();}
-$('suGo').onclick=submitSetup;
+$('suGo').onclick=submitSetup; $('suCloudIn').onclick=()=>CLOUD.signInDlg(); setTimeout(()=>{CLOUD.ui();CLOUD.startup();},1500); setInterval(()=>CLOUD.ui(),3000);
 for(const id of['suName','suAge','suPw','suPw2'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')submitSetup();});
 toMenu();
 if(!save.profile){_pendingWelcome=_newPlayer;showSetup('create');}else{if(_newPlayer)showWelcome();acctBoot();}
