@@ -246,3 +246,24 @@ grant execute on function
   public.ch_name_free(text),
   public.ch_leaderboard(integer)
 to anon, authenticated;
+
+-- ---------- added later ----------
+
+-- Gives the game its own sign-in from the Combat Horizens Client's sign-in,
+-- so signing out in the game does not sign the player out of the client.
+create function public.ch_fork_session(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare pid uuid := public.ch_player_for(p_token); u text; t text;
+begin
+  if pid is null then return jsonb_build_object('error', 'signed_out'); end if;
+  -- tidy up: expired sessions go, and a player keeps at most 20 live sessions
+  delete from public.sessions where player_id = pid and expires_at <= now();
+  delete from public.sessions where token_hash in (
+    select token_hash from public.sessions where player_id = pid
+    order by created_at desc offset 19);
+  t := public.ch_new_session(pid);
+  select username into u from public.players where id = pid;
+  return jsonb_build_object('token', t, 'username', u);
+end $$;
+revoke execute on function public.ch_fork_session(text) from public, anon, authenticated;
+grant execute on function public.ch_fork_session(text) to anon, authenticated;

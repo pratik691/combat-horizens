@@ -60,6 +60,12 @@ async function whoAmI(token) {
   if (!res || !res.username) throw new Error('offline');
   return res.username;
 }
+// A separate sign-in for one game session, so signing out in the game leaves the client signed in.
+async function gameSession(token) {
+  const res = await rpc('ch_fork_session', { p_token: token });
+  if (res && res.error === 'signed_out') throw new Error('signed_out');
+  return res && res.token && /^[0-9a-f]{64}$/.test(res.token) ? res.token : null;
+}
 async function logout(token) { try { await rpc('ch_logout', { p_token: token }); } catch (e) {} }
 
 /* ---------- which game file this computer needs ---------- */
@@ -160,8 +166,9 @@ async function uninstall(root) {
 }
 
 /* ---------- launch and watch the game ---------- */
-function launch(state, onExit) {
+function launch(state, onExit, gameToken) {
   const env = { ...process.env, CH_LAUNCHER: '1' };
+  if (gameToken) env.CH_LAUNCH_TOKEN = gameToken; // read once by the game and removed from its environment
   let child;
   if (process.platform === 'darwin') child = spawn('/usr/bin/open', ['-W', '-n', state.exe], { env, stdio: 'ignore' });
   else child = spawn(state.exe, [], { env, stdio: 'ignore', cwd: path.dirname(state.exe), windowsHide: false });
@@ -171,4 +178,4 @@ function launch(state, onExit) {
   return child;
 }
 
-module.exports = { register, login, resetPassword, whoAmI, logout, platformAsset, latestBuild, readState, install, uninstall, launch, paths };
+module.exports = { register, login, resetPassword, whoAmI, gameSession, logout, platformAsset, latestBuild, readState, install, uninstall, launch, paths };

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* sign-in handed over by the Combat Horizens Client */(function(){try{var m=location.hash.match(/(?:^#|&)ch_launch=([0-9a-f]{64})(?:&|$)/);if(m){sessionStorage.setItem('ch_launch_tok',m[1]);history.replaceState(null,'',location.pathname+location.search);}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Combat Horizens</title>
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAB80lEQVR42u2bTUrEMBTHc4RAQNJ2xAouBEGD4EJQEFwI4g3cdD038AbuuvMG3sB9F97ACxRPMN6g8jCV+cibptOZocl7i7eYkmb6fv0neU3eE1Jp4WFGKl1KpSup9Ewq3YzUZvYZS/vMnb51NSik0vWIHe6y2vrQG0BuSTaRWGV98gJgRi7zIcPDdAEwETq+bAYDkEf65l1KyF0AKgLOz88JCwAKQs63VswDqAkCqFsAhqDz/xOisFETVQAltclvZTIURJY+dEkU2+hoepo2rxf+dnSw2oerHfSL/efTceK8B673efatAPh5mDTNo7+5HHO1+7zJ0P8EZ133wPW9Ang+SXo5D/ZxncUD4P0q6w0AbHkYBAugr/yxYRAkgE3kjw2DIAFg8n85+5uNuyx4AC75w7VN+goOACZ/UAUJAJj8AUz0AGAJ813eogQAS5hvgBMlAHDUN8SNDsA6+Z+nSfwAMPl/3WWDIspgAGDyh+AnegDr5H97uCh/+O0TDbaGqQprjy3DOwWAyf/7fuL1dvZhOwWAyf/tMh38ecwAQgBAfgiQnwTJL4McCHEozB9D/DnMGyK8JcaborwtzgcjfDTGh6N8PM4JEpwiE0+SFPk0OfKJkuRTZcknS5NPl+eCCS6Z4aIpLpvjwkkuneXiaZrl87/Nr8PZgrECEgAAAABJRU5ErkJggg==">
@@ -18958,7 +18959,7 @@ $('suCam').onclick=()=>camOpen('setup');$('suPick').onclick=()=>avPickFile('setu
 /* ---- cloud accounts (Supabase) ---- */
 const CLOUD=(function(){
  const URL0="https://ameewbjiggnvaczjahav.supabase.co",KEY="sb_publishable_uo9i1Ol-JPGI2v7ZbfGBLQ_HwNWh9KZ";
- const LOCAL_ONLY=['pw','rec','av','age','cloud','stay','acctId','newAcct'];
+ const LOCAL_ONLY=['pw','rec','av','age','cloud','stay','acctId','newAcct','viaClient'];
  let ensuring=false,pendPw=null,pendRec=null,saveT=0,busy=false,again=false,lastSent='';
  async function rpc(fn,args,keepalive){const r=await fetch(URL0+'/rest/v1/rpc/'+fn,{method:'POST',keepalive:!!keepalive,headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(args||{})});if(!r.ok)throw new Error('HTTP '+r.status);const t=await r.text();return t?JSON.parse(t):null;}
  function clean(){const o={};for(const k in save)if(!LOCAL_ONLY.includes(k))o[k]=save[k];return o;}
@@ -19027,7 +19028,19 @@ const CLOUD=(function(){
   const show=!!save.profile&&!linked();btnEl.textContent=save.cloud&&save.cloud.off==='signed_out'?'☁ Signed out of cloud save. Sign in again':'☁ Turn on cloud save';btnEl.style.display=show?'':'none';}
  addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){clearTimeout(saveT);push(true);}});
  addEventListener('pagehide',()=>{clearTimeout(saveT);push(true);});
- return{queue,ensure,startup,ui,signInDlg,linked,setPend(pw){pendPw=pw;},setRec(c){pendRec=c;},takePend(){const p=pendPw;pendPw=null;return p;},
+ async function launchIn(tok){const drop=()=>{try{sessionStorage.removeItem('ch_launch_tok');}catch(e){}};
+  let res;try{res=await rpc('ch_load',{p_token:tok});}catch(e){drop();return false;}
+  if(!res||!res.username){drop();return false;}
+  const want=res.username.toLowerCase();
+  if(save.profile&&(save.name||'').toLowerCase()===want){drop();
+   if(!linked()||save.cloud.token!==tok)setLinked({token:tok,rev:(save.cloud&&save.cloud.rev)||0},res.username);
+   save.viaClient=1;_persist0();try{sessionStorage.setItem('ch_unlocked',save.acctId||'1');}catch(e){}
+   setTimeout(()=>startup(),300);return 'in';}
+  const other=acctReg().list.find(x=>x.id!==save.acctId&&(x.name||'').toLowerCase()===want);
+  if(other&&localStorage.getItem('ch_acct_'+other.id)){if(save.profile){acctSwitchTo(other.id);}else{try{localStorage.setItem('dustline_v1',localStorage.getItem('ch_acct_'+other.id));localStorage.removeItem('ch_acct_'+other.id);const r=acctReg();r.cur=other.id;acctRegSave(r);}catch(e){drop();return false;}acctReload();}return 'reload';}
+  if(save.profile){acctSync();if(!acctPark()){drop();return false;}try{localStorage.setItem('dustline_v1',JSON.stringify({newAcct:1}));}catch(e){}const r=acctReg();r.cur=null;acctRegSave(r);acctReload();return 'reload';}
+  delete save.acctId;applyCloud(Object.assign({},res,{token:tok}),res.username);save.viaClient=1;_persist0();try{acctSync();}catch(e){}acctReload();return 'reload';}
+ return{queue,ensure,startup,ui,signInDlg,linked,launchIn,setPend(pw){pendPw=pw;},setRec(c){pendRec=c;},takePend(){const p=pendPw;pendPw=null;return p;},
   async changed(pw,rec){if(!linked())return;try{const r=await rpc('ch_update_secrets',{p_token:save.cloud.token,p_new_password:pw||null,p_recovery:rec||null});if(r&&r.error==='signed_out'){save.cloud={off:'signed_out'};_persist0();ui();}}catch(e){}}};
 })();
 const _persist0=persist,_pwSet0=pwSet,_pwCheck0=pwCheck,_recNew0=recNew;
@@ -19078,7 +19091,7 @@ $('acSw').onclick=openSwitcher;$('acOut').onclick=()=>{if(!save.pw){showSetup('s
 $('suPw').addEventListener('input',()=>pwMeter($('suPw'),$('suPwM')));
 /* ---- boot: lock if needed ---- */
 function acctBoot(){if(!save.profile)return;acctSync();avRefresh();
-  if(!save.pw){setTimeout(()=>showSetup('secure'),400);return;}
+  if(!save.pw){let _u0='';try{_u0=sessionStorage.getItem('ch_unlocked')||'';}catch(e){}if(!(save.viaClient&&_u0===(save.acctId||'1')))setTimeout(()=>showSetup('secure'),400);return;}
   let un='';try{un=sessionStorage.getItem('ch_unlocked')||'';}catch(e){}
   if(!save.stay&&un!==(save.acctId||'1'))lockShow('login');}
 /* ===== AGENT SIGNATURES: every bought agent has its own perk, kill effect and colour ===== */
@@ -20598,7 +20611,10 @@ function submitSetup(){const mode=$('setup').dataset.mode||'create';const n=$('s
 $('suGo').onclick=submitSetup; $('suCloudIn').onclick=()=>CLOUD.signInDlg(); setTimeout(()=>{CLOUD.ui();CLOUD.startup();},1500); setInterval(()=>CLOUD.ui(),3000);
 for(const id of['suName','suAge','suPw','suPw2'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')submitSetup();});
 toMenu();
-if(!save.profile){_pendingWelcome=_newPlayer;showSetup('create');}else{if(_newPlayer)showWelcome();acctBoot();}
+{const _bootAcct=()=>{if(!save.profile){_pendingWelcome=_newPlayer;showSetup('create');}else{if(_newPlayer)showWelcome();acctBoot();}};
+   let _lt=null;try{_lt=sessionStorage.getItem('ch_launch_tok');}catch(e){}
+   if(!_lt)_bootAcct();
+   else CLOUD.launchIn(_lt).then(r=>{if(r==='reload')return;if(r==='in'){acctSync();avRefresh();try{renderMenu();}catch(e){}if(save.pw)acctBoot();frToast('Signed in as '+save.name+' from the Combat Horizens Client.');return;}_bootAcct();}).catch(_bootAcct);}
 setTimeout(()=>{try{frStart();}catch(e){}},1500);
 $('wcOk').onclick=()=>{$('welcome').classList.add('hidden');showTab('inventory');};
 requestAnimationFrame(loop);

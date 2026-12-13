@@ -2,6 +2,9 @@
 const { app, BrowserWindow, shell, session, Menu, dialog } = require('electron');
 const path = require('path');
 let autoUpdater = null;
+// The Combat Horizens Client passes a sign-in for this game session. Read it once and keep it out of child processes.
+const LAUNCH_TOKEN = /^[0-9a-f]{64}$/.test(process.env.CH_LAUNCH_TOKEN || '') ? process.env.CH_LAUNCH_TOKEN : null;
+delete process.env.CH_LAUNCH_TOKEN;
 try { ({ autoUpdater } = require('electron-updater')); } catch (e) { autoUpdater = null; }
 
 const DOWNLOAD_PAGE = 'https://combat-horizens-download.vercel.app/#download';
@@ -98,7 +101,8 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => { win.show(); setupUpdates(win); });
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  // A one-time sign-in from the Combat Horizens Client goes to the game page in the address (never on the command line).
+  win.loadFile(path.join(__dirname, 'app', 'index.html'), LAUNCH_TOKEN ? { hash: 'ch_launch=' + LAUNCH_TOKEN } : undefined);
 }
 
 app.whenReady().then(createWindow);

@@ -87,12 +87,16 @@ ipcMain.handle('play', wrap(async () => {
   if (child) throw new Error('The game is already running.');
   const st = await core.readState(ROOT());
   if (!st) throw new Error('Install the game first.');
+  // sign the player into the game too (if the server cannot be reached, the game simply asks)
+  let gameToken = null;
+  try { gameToken = await core.gameSession(account.token); }
+  catch (e) { if (String(e.message) === 'signed_out') { account = null; saveToken(null); throw new Error('Your sign-in expired. Please sign in again.'); } }
   child = core.launch(st, r => {
     child = null;
     if (win && !win.isDestroyed()) { win.restore(); win.show(); }
     const crashed = r.error || (r.code && r.code !== 0 && r.secs < 20);
     send('game-exit', { crashed: !!crashed, detail: r.error || (r.code != null ? 'exit code ' + r.code : r.sig || '') });
-  });
+  }, gameToken);
   setTimeout(() => { if (child && win && !win.isDestroyed()) win.minimize(); }, 2500);
   return true;
 }));
