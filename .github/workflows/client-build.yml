@@ -1,0 +1,57 @@
+# Builds the Combat Horizens Client (sign in, install, update and launch the game) for Windows, macOS and Linux
+# and attaches the installers to a release. Run it from the Actions tab and type the release tag, e.g. v1.0.0.
+name: Client builds
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the client installers to
+        required: true
+        default: v1.0.0
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            files: launcher/dist/CombatHorizensClient-Setup.exe
+          - os: macos-latest
+            script: dist:mac
+            files: launcher/dist/CombatHorizensClient-mac-arm64.dmg launcher/dist/CombatHorizensClient-mac-x64.dmg
+          - os: ubuntu-latest
+            script: dist:linux
+            files: launcher/dist/CombatHorizensClient-linux-x86_64.AppImage
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: launcher
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Stop the macOS malware scanner (it keeps disk images busy)
+        if: runner.os == 'macOS'
+        run: |
+          sudo pkill -9 XProtect >/dev/null || true
+          for i in $(seq 1 20); do pgrep XProtect >/dev/null || break; sleep 3; done
+      - name: Build (up to 3 tries)
+        run: |
+          for i in 1 2 3; do
+            npm run ${{ matrix.script }} && exit 0
+            echo "Build attempt $i failed"; rm -rf dist; sleep 15
+          done
+          exit 1
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Attach to release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.tag }}" ${{ matrix.files }} --clobber

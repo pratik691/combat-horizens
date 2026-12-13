@@ -15,7 +15,8 @@ function canSelfInstall() {
 }
 
 function setupUpdates(win) {
-  if (!autoUpdater || !app.isPackaged) return;
+  // Started by the Combat Horizens Client: the client installs updates, not the game.
+  if (!autoUpdater || !app.isPackaged || process.env.CH_LAUNCHER) return;
   const self = canSelfInstall();
   autoUpdater.autoDownload = self;          // download in the background, only the changed parts
   autoUpdater.autoInstallOnAppQuit = self;  // "Later" still installs it when you close the game

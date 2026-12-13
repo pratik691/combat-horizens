@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Combat Horizens</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="mark" viewBox="0 0 100 100"><polygon points="44,12 20,12 7,50 20,88 44,88 48,76 28,76 20,50 28,24 48,24"/><polygon points="54,12 66,12 66,88 54,88"/><polygon points="80,12 92,12 92,88 80,88"/><polygon points="30,45.5 92,45.5 92,54.5 30,54.5 25,50"/></symbol>
+</defs></svg>
+
+<!-- ============ sign in / create account ============ -->
+<section id="auth" class="screen">
+  <div class="art">
+    <svg class="bigmark"><use href="#mark"/></svg>
+    <div class="art-txt">
+      <svg class="mk"><use href="#mark"/></svg>
+      <h1>COMBAT<br>HORIZENS</h1>
+      <p>Tactical shooter · Free to play</p>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button data-tab="login" class="on" type="button">Sign in</button>
+        <button data-tab="register" type="button">Create account</button>
+      </div>
+
+      <form id="loginForm" class="form" autocomplete="on">
+        <label>Username<input name="u" maxlength="14" autocomplete="username" required></label>
+        <label>Password<input name="p" type="password" autocomplete="current-password" required></label>
+        <label class="chk"><input type="checkbox" name="stay" checked> Stay signed in</label>
+        <p class="err" hidden></p>
+        <button class="btn pri" type="submit">Sign in</button>
+        <button class="link" type="button" id="forgot">Forgot password?</button>
+      </form>
+
+      <form id="regForm" class="form" hidden autocomplete="off">
+        <label>Username<input name="u" maxlength="14" autocomplete="username" required placeholder="3 to 14 characters"></label>
+        <label>Password<input name="p" type="password" autocomplete="new-password" required placeholder="At least 6 characters"></label>
+        <label>Confirm password<input name="p2" type="password" autocomplete="new-password" required></label>
+        <label class="chk"><input type="checkbox" name="stay" checked> Stay signed in</label>
+        <p class="err" hidden></p>
+        <button class="btn pri" type="submit">Create account</button>
+        <p class="fine">The same account works in the game and keeps your progress in the cloud.</p>
+      </form>
+
+      <form id="resetForm" class="form" hidden autocomplete="off">
+        <h2>Reset password</h2>
+        <label>Username<input name="u" maxlength="14" required></label>
+        <label>Recovery code<input name="c" maxlength="14" required placeholder="XXXX-XXXX-XXXX"></label>
+        <label>New password<input name="p" type="password" autocomplete="new-password" required></label>
+        <p class="err" hidden></p>
+        <button class="btn pri" type="submit">Reset and sign in</button>
+        <button class="link" type="button" id="backToLogin">Back to sign in</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ============ recovery code, shown once after creating an account ============ -->
+<section id="recovery" class="screen" hidden>
+  <div class="card narrow">
+    <h2>Save your recovery code</h2>
+    <p>If you ever forget your password, this code lets you reset it. It is shown only once.</p>
+    <div class="code" id="recCode">----</div>
+    <button class="btn ghost sm" id="recCopy" type="button">Copy code</button>
+    <label class="chk"><input type="checkbox" id="recOk"> I wrote it down somewhere safe</label>
+    <button class="btn pri" id="recGo" type="button" disabled>Continue</button>
+  </div>
+</section>
+
+<!-- ============ home ============ -->
+<section id="home" class="screen" hidden>
+  <header class="top">
+    <div class="brand"><svg class="mk"><use href="#mark"/></svg><span>COMBAT <b>HORIZENS</b></span></div>
+    <div class="me"><span class="dot"></span><span id="meName">Player</span><button class="link" id="signOut" type="button">Sign out</button></div>
+  </header>
+  <main class="hero">
+    <svg class="bigmark"><use href="#mark"/></svg>
+    <div class="hero-txt">
+      <p class="tag" id="tag">WINTER UPDATE</p>
+      <h1>Drop in.<br><em>Hold the line.</em></h1>
+      <p class="lead">Animated weapon skins, the Pulse Case, sharper soldiers with hit reactions and a new look.</p>
+    </div>
+    <aside class="news">
+      <h3>What's new</h3>
+      <ul>
+        <li><b>Animated skins</b> Six skins that move, flare on every shot and burst on a kill.</li>
+        <li><b>Better soldiers</b> More detail, team rim light and hit reactions.</li>
+        <li><b>Fuller maps</b> New cover on every bomb site and street.</li>
+      </ul>
+    </aside>
+  </main>
+  <footer class="bar">
+    <div class="play">
+      <button class="btn pri big" id="mainBtn" type="button" disabled>Checking…</button>
+      <button class="btn ghost" id="cancelBtn" type="button" hidden>Cancel</button>
+    </div>
+    <div class="prog">
+      <div class="line"><span id="status">Looking for the latest version…</span><span id="pct"></span></div>
+      <div class="track"><i id="fill"></i></div>
+      <div class="line small"><span id="detail"></span><span class="links"><button class="link" id="openBtn" type="button" hidden>Open folder</button><button class="link" id="unBtn" type="button" hidden>Uninstall</button></span></div>
+    </div>
+  </footer>
+</section>
+
+<div class="toast" id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

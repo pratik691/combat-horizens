@@ -1,0 +1,62 @@
+{
+  "name": "combat-horizens-client",
+  "productName": "Combat Horizens Client",
+  "version": "1.0.0",
+  "description": "Signs you in, installs, updates and launches Combat Horizens",
+  "author": "Combat Horizens",
+  "homepage": "https://combat-horizens-download.vercel.app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg --x64 --arm64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.combathorizens.client",
+    "productName": "Combat Horizens Client",
+    "files": [
+      "main.js",
+      "preload.js",
+      "core.js",
+      "ui/**"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "afterPack": "scripts/adhoc-sign.js",
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "CombatHorizensClient-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Combat Horizens"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.games",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "CombatHorizensClient-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Combat Horizens Client"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Game",
+      "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
+      "artifactName": "CombatHorizensClient-linux-${arch}.${ext}"
+    }
+  }
+}
