@@ -9760,6 +9760,51 @@ function hdWrapAll(){try{if(typeof renderer!=='undefined')hdWrap(renderer);}catc
   try{if(typeof AR!=='undefined')hdWrap(AR.r);}catch(e){}try{if(typeof COP!=='undefined')hdWrap(COP.r);}catch(e){}try{if(typeof SXP!=='undefined')hdWrap(SXP.r);}catch(e){}}
 setInterval(()=>{if(HDS.st===2)hdWrapAll();},700);
 setTimeout(hdLoad,30);
+/* ===== 1.3 BETTER CHARACTERS: surface relief, team rim light and hit reactions on the realistic soldiers ===== */
+const HDX={nm:new Map(),hits:0};
+/* a normal map made from the soldier's own colour texture: stitching, pouches, webbing and folds catch the light */
+function hdxNormal(tex){if(!tex||!tex.image)return null;if(HDX.nm.has(tex.uuid))return HDX.nm.get(tex.uuid);let out=null;
+  try{const im=tex.image,w0=im.width||im.naturalWidth,h0=im.height||im.naturalHeight;if(!w0||!h0)return null;const sc=Math.min(1,1024/Math.max(w0,h0)),W=Math.max(4,Math.round(w0*sc)),H=Math.max(4,Math.round(h0*sc));
+    const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H),p=d.data,L=new Float32Array(W*H);
+    for(let i=0;i<W*H;i++)L[i]=(p[i*4]*0.3+p[i*4+1]*0.59+p[i*4+2]*0.11)/255;
+    /* blur the height a little so the texture's noise does not turn into glitter */
+    const B=new Float32Array(W*H);for(let y=0;y<H;y++)for(let X=0;X<W;X++){let s=0,n=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=X+i,yy=y+j;if(xx<0||yy<0||xx>=W||yy>=H)continue;s+=L[yy*W+xx];n++;}B[y*W+X]=s/n;}
+    const k=2.2,g=(X,y)=>B[Math.min(H-1,Math.max(0,y))*W+Math.min(W-1,Math.max(0,X))];
+    for(let y=0;y<H;y++)for(let X=0;X<W;X++){const dx=(g(X+1,y-1)+2*g(X+1,y)+g(X+1,y+1))-(g(X-1,y-1)+2*g(X-1,y)+g(X-1,y+1)),dy=(g(X-1,y+1)+2*g(X,y+1)+g(X+1,y+1))-(g(X-1,y-1)+2*g(X,y-1)+g(X+1,y-1));
+      let nx=-dx*k,ny=dy*k,nz=1;const l=Math.hypot(nx,ny,nz);nx/=l;ny/=l;nz/=l;const o=(y*W+X)*4;p[o]=(nx*0.5+0.5)*255;p[o+1]=(ny*0.5+0.5)*255;p[o+2]=(nz*0.5+0.5)*255;p[o+3]=255;}
+    x.putImageData(d,0,0);out=new THREE.CanvasTexture(c);out.flipY=tex.flipY;out.wrapS=tex.wrapS;out.wrapT=tex.wrapT;out.anisotropy=4;out.needsUpdate=true;}catch(e){out=null;}
+  HDX.nm.set(tex.uuid,out);return out;}
+/* team colour for the rim light: orange and blue sides, a cool neutral for everyone else (lobby, free-for-all) */
+function hdxRim(tint){return tint===0xf0d2a2?[0xff7a2e,0.38]:tint===0xe4ecf6?[0x4c9dff,0.38]:[0xb9cce6,0.2];}
+{const _hdMat=hdMat;hdMat=function(src,tint){const m=_hdMat(src,tint);if(!m||m.userData.hdx)return m;m.userData.hdx=1;
+  const skin=/head|face|skin/i.test(src.name||'');
+  if(!m.normalMap&&m.map&&!(typeof qualNow!=='undefined'&&qualNow==='low')){const n=hdxNormal(m.map);if(n){m.normalMap=n;m.normalScale.set(skin?0.25:0.5,skin?0.25:0.5);}}
+  if(!skin){m.specular.setHex(0x23262a);m.shininess=16;}
+  const [rc,rk]=hdxRim(skin?0xffffff:tint),U={uRim:{value:new THREE.Color(rc)},uRimK:{value:skin?rk*0.4:rk}};
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.fragmentShader='uniform vec3 uRim;uniform float uRimK;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\n{float fr=1.0-abs(dot(normal,normalize(vViewPosition)));totalEmissiveRadiance+=uRim*(pow(fr,4.0)*uRimK);}');};
+  m.customProgramCacheKey=()=>'hdx';m.needsUpdate=true;return m;};}
+/* the realistic soldiers now also show on Low graphics; Very Low (and Low on phones) keeps the light soldier */
+hdOn=function(){return HDS.st===2&&!(typeof qualNow!=='undefined'&&(qualNow==='vlow'||(qualNow==='low'&&typeof MOB!=='undefined'&&MOB)));};
+/* hit reactions: the upper body snaps away from the shot and springs back; headshots throw the head */
+const _hxQ=new THREE.Quaternion(),_hxP=new THREE.Quaternion(),_hxA=new V3(),_hxU=new V3(0,1,0);
+{const _damage=damage;damage=function(v,amt,att,wid,head){const hp0=v&&v.hp;const r=_damage.apply(this,arguments);
+  try{const m=v&&v.model;if(m&&m.hd&&amt>0&&v.hp<hp0&&wid!=='fall'){let dx=0,dz=0;
+      if(att&&att.pos&&v.pos){dx=v.pos.x-att.pos.x;dz=v.pos.z-att.pos.z;}else{dx=-Math.sin(v.yaw||0);dz=-Math.cos(v.yaw||0);}
+      const l=Math.hypot(dx,dz)||1;m.hdHit={t:performance.now(),x:dx/l,z:dz/l,k:Math.min(1,0.45+amt/60),head:!!head,tw:(Math.random()-0.5)};}}catch(e){}
+  return r;};}
+function hdxBend(b,axis,ang){if(!b||!b.parent||Math.abs(ang)<1e-4)return;b.parent.getWorldQuaternion(_hxP);_hxQ.setFromAxisAngle(axis,ang);
+  /* rotate in world space, expressed in the bone's parent frame */
+  const pi=_hxP.clone().invert();b.quaternion.premultiply(pi.multiply(_hxQ).multiply(_hxP));}
+{const _hdPose=hdPose;hdPose=function(m,force){const r=_hdPose.apply(this,arguments);const h=m&&m.hdHit;if(!h||!m.hd)return r;
+  const age=(performance.now()-h.t)/1000;if(age>0.5||m.hdDead){m.hdHit=null;return r;}
+  /* fast snap, damped spring back */
+  const e=age<0.05?age/0.05:Math.exp(-(age-0.05)*9)*Math.cos((age-0.05)*11);const B=m.hd.B;
+  _hxA.set(h.x,0,h.z).cross(_hxU).negate().normalize();
+  const a=0.2*h.k*e;hdxBend(B.Spine1,_hxA,a*0.55);hdxBend(B.Spine2,_hxA,a*0.45);
+  if(B.Spine2)hdxBend(B.Spine2,_hxU,h.tw*0.25*h.k*e);
+  hdxBend(B.Head,_hxA,(h.head?0.55:0.18)*h.k*e);HDX.hits++;return r;};}
+
 
 /* ===== 1.03 HD AVATAR ACCESSORIES v2: every Hat and Face choice works on the realistic soldiers =====
    The model's own helmet / patrol cap comes off for any other hat (or No Hat) and its sunglasses come off unless you pick
