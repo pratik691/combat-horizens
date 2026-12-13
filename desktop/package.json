@@ -22,6 +22,7 @@
     "productName": "Combat Horizens",
     "files": ["main.js", "app/**"],
     "directories": { "output": "dist", "buildResources": "build" },
+    "afterPack": "scripts/adhoc-sign.js",
     "win": { "icon": "build/icon.png" },
     "portable": { "artifactName": "CombatHorizens-Portable.exe" },
     "nsis": {
@@ -33,7 +34,7 @@
     "mac": {
       "icon": "build/icon.png",
       "category": "public.app-category.action-games",
-      "identity": "-",
+      "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "artifactName": "CombatHorizens-mac-${arch}.${ext}"
