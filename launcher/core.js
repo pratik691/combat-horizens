@@ -133,13 +133,30 @@ function platformAsset(platform = process.platform, arch = process.arch) {
   if (platform === 'linux') return { name: 'CombatHorizens-linux-x86_64.AppImage', kind: 'appimage' };
   throw new Error('This computer is not supported yet.');
 }
+// Finds the newest game file through the release's normal download link. GitHub's API allows only
+// 60 requests an hour per internet address (shared by everyone behind the same router), so it is a fallback only.
 async function latestBuild() {
+  const want = platformAsset();
+  try {
+    const r = await fetch(`https://github.com/${REPO}/releases/latest/download/${want.name}`, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'manual' });
+    const loc = r.headers.get('location') || '';
+    const m = loc.match(/\/releases\/download\/([^/]+)\/([^/?#]+)/);
+    if (r.status >= 300 && r.status < 400 && m) {
+      const url = `https://github.com/${REPO}/releases/download/${m[1]}/${m[2]}`;
+      const h = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'follow' });
+      if (h.ok) {
+        const size = Number(h.headers.get('content-length')) || 0, date = h.headers.get('last-modified') || '', tag = h.headers.get('etag') || '';
+        // tag + size + upload time marks one exact build (re-uploading a file changes its time)
+        return { tag: decodeURIComponent(m[1]), build: `${m[1]}|${size}|${date}|${tag}`, url, size, name: want.name, kind: want.kind, date };
+      }
+    }
+    if (r.status === 404) throw new Error('No game download for this computer yet.');
+  } catch (e) { if (/No game download/.test(e.message)) throw e; }
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' } });
-  if (!r.ok) throw new Error('Could not reach the update server (HTTP ' + r.status + ').');
-  const rel = await r.json(), want = platformAsset();
+  if (!r.ok) throw new Error(r.status === 403 ? 'The update server is busy. Please try again in a few minutes.' : 'Could not reach the update server (HTTP ' + r.status + ').');
+  const rel = await r.json();
   const a = (rel.assets || []).find(x => x.name === want.name);
   if (!a) throw new Error('No game download for this computer yet.');
-  // Re-uploading a build gives it a new id, so id + date marks one exact build.
   return { tag: rel.tag_name, build: `${a.id}-${a.updated_at}`, url: a.browser_download_url, size: a.size, name: a.name, kind: want.kind, date: a.updated_at };
 }
 

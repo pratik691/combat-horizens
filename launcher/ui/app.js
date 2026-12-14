@@ -96,7 +96,8 @@ function render() {
     setMain('Install', false, doInstall); $('status').textContent = 'Ready to install'; $('pct').textContent = MB(lat.size);
     $('detail').textContent = 'Installs to ' + s.dir; return;
   }
-  const update = lat && lat.build !== inst.build;
+  const same = lat && (lat.build === inst.build || (lat.tag === inst.tag && lat.size === inst.size));
+  const update = lat && !same;
   if (update) { setMain('Update', false, doInstall); $('status').textContent = 'An update is available'; $('pct').textContent = MB(lat.size); $('fill').style.width = '0'; }
   else { setMain('Play', true, doPlay); $('status').textContent = s.offline ? 'Ready to play (offline, could not check for updates)' : 'Ready to play · up to date'; $('pct').textContent = ''; }
   $('detail').textContent = 'Version ' + (inst.tag || '') + ' · installed ' + new Date(inst.installed).toLocaleDateString();

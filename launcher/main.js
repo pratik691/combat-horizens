@@ -4,6 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const core = require('./core');
 
+// The self-test keeps its own data folder so it never touches a real player's sign-in or install.
+if (process.env.CH_CLIENT_SELFTEST) app.setPath('userData', path.join(app.getPath('temp'), 'ch-client-selftest'));
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const ROOT = () => app.getPath('userData');
