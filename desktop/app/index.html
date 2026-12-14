@@ -2393,7 +2393,7 @@ bootStep(6,'LOADING TEXTURES');setTimeout(function(){window.bootDone&&window.boo
     <div class="ab-c"><b>🛡️ Tactical Play</b><span>Manual reloads, ammo crates, leaning around corners and sandbag cover.</span></div>
     <div class="ab-c"><b>🏆 Progression</b><span>1000 levels, ranks, medals, skins, cases, a store and redeem codes.</span></div>
   </div>
-  <div class="ab-keys"><span><kbd>WASD</kbd> move</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> slide</span><span><kbd>R</kbd> reload</span><span><kbd>H</kbd> medkit</span><span><kbd>Z</kbd>/<kbd>X</kbd> lean</span><span><kbd>4</kbd> grenades</span><span><kbd>F</kbd> inspect</span><span><kbd>V</kbd> 3rd person</span><span><kbd>B</kbd> buy</span><span><kbd>Tab</kbd> scores</span></div>
+  <div class="ab-keys"><span><kbd>WASD</kbd> move</span><span><kbd>Space</kbd> jump</span><span><kbd>Q</kbd> slide</span><span><kbd>R</kbd> reload</span><span><kbd>H</kbd> medkit</span><span><kbd>Z</kbd>/<kbd>X</kbd> lean</span><span><kbd>4</kbd> grenades</span><span><kbd>F</kbd> inspect</span><span><kbd>G</kbd> ability</span><span><kbd>T</kbd> ultimate</span><span><kbd>V</kbd> 3rd person</span><span><kbd>B</kbd> buy</span><span><kbd>Tab</kbd> scores</span></div>
   <div class="ab-gift"><div class="ab-gl">🎁 SECRET CODE FOR EXPLORERS</div><div class="ab-gc"><span id="abCode">HORIZENS</span><button class="btn" id="abCopy">Copy</button><button class="btn pri" id="abClaim">Claim 200 coins</button></div><div id="abMsg"></div></div>
   <div class="ab-lic"><button class="btn" id="abLicBtn">License &amp; credits</button><pre id="abLic" class="hidden"></pre></div>
   <div class="ab-made"><span class="ab-line"></span><div>MADE BY</div><b>PRATIK</b><span class="ab-line"></span></div>
@@ -17538,6 +17538,80 @@ function abTick(){requestAnimationFrame(abTick);const now=performance.now()/1000
   for(let i=AB.rings.length-1;i>=0;i--){const r=AB.rings[i];r.t+=dt;const k=r.t/r.dur;if(k>=1){scene.remove(r.m);r.m.geometry.dispose();r.m.material.dispose();AB.rings.splice(i,1);continue;}
     const e=1-Math.pow(1-k,3),R=0.4+e*r.maxR;r.m.scale.set(R,R,R);r.m.material.opacity=0.9*(1-k);}}
 requestAnimationFrame(abTick);
+/* ===== 1.4 ULTIMATES: every agent has a big ultimate on [T], charged by kills (and slowly over time) ===== */
+const UX_DEF={
+  operator:{n:'Orbital Strike',col:'#ff5a3c',d:'Mark the spot you aim at; four shells fall on it.'},
+  gold:{n:'Gold Rush',col:'#ffd24a',d:'8 s: 20% faster, double-speed reloads, 30% less recoil.'},
+  viper:{n:'Venom Rain',col:'#9cff3a',d:'Rain fire on three spots in a line ahead.'},
+  ghost:{n:'Sanctuary',col:'#6dffb0',d:'Full health and armour, then a healing dome for 6 s.'},
+  owl:{n:"Hunter's Eye",col:'#2ad0ff',d:'Reveal every enemy on the map for 8 s.'},
+  fox:{n:'Phase Walk',col:'#b8e8ff',d:'6 s: 35% faster, leaving glowing afterimages.'},
+  fang:{n:'Bloodlust',col:'#ff2a3a',d:'8 s: every hit heals you for a third of its damage.'}};
+const UX={pts:0,max:6,tAlive:0,until:0,kind:null,hud:null,vig:null,objs:[],trailT:0,blood:0};
+for(const k in UX_DEF)try{if(AG_SIG[k]&&!AG_SIG[k]._ult){AG_SIG[k]._ult=1;AG_SIG[k].d+=' Ultimate [T] '+UX_DEF[k].n+': '+UX_DEF[k].d;}}catch(e){}
+function uxDef(){return UX_DEF[save.agent]||UX_DEF.operator;}
+function uxHudInit(){if(UX.hud)return;if(!AB.hud)try{abHudInit();}catch(e){}if(!AB.hud)return;const st=document.createElement('style');st.textContent=`
+#abHud .ult{position:relative;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:20px;color:var(--uc);background:rgba(8,14,24,.72);margin-left:6px}
+#abHud .ult::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--uc) var(--up),rgba(255,255,255,.12) 0);-webkit-mask:radial-gradient(circle,transparent 58%,#000 60%);mask:radial-gradient(circle,transparent 58%,#000 60%)}
+#abHud .ult .k{position:absolute;right:-2px;bottom:-2px;font-size:10px;color:#fff;background:rgba(0,0,0,.6);border-radius:4px;padding:0 3px}
+#abHud .ult.ready{animation:ultRdy 1.1s ease-in-out infinite}
+@keyframes ultRdy{50%{box-shadow:0 0 18px var(--uc),0 0 4px var(--uc) inset;transform:scale(1.06)}}
+#abHud .un{font-size:11px;opacity:.85}
+#ultVig{position:fixed;inset:0;z-index:28;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(circle at 50% 50%,transparent 45%,var(--uc) 140%)}
+#ultVig.on{opacity:.55}
+#ultBan{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:31;pointer-events:none;font:900 34px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#fff;text-shadow:0 0 18px var(--uc),0 2px 4px #000;opacity:0}
+#ultBan.go{animation:ultBan 1.6s ease-out}
+@keyframes ultBan{0%{opacity:0;transform:translateX(-50%) scale(1.4)}12%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(.96)}}`;document.head.appendChild(st);
+  const u=document.createElement('div');u.className='ult';u.innerHTML='<span class="g">✦</span><span class="k">T</span>';AB.hud.appendChild(u);
+  const un=document.createElement('span');un.className='un';AB.hud.appendChild(un);
+  const v=document.createElement('div');v.id='ultVig';document.body.appendChild(v);const b=document.createElement('div');b.id='ultBan';document.body.appendChild(b);
+  UX.hud=u;UX.un=un;UX.vig=v;UX.ban=b;}
+function uxBanner(D){const b=UX.ban;if(!b)return;b.textContent=D.n;b.style.setProperty('--uc',D.col);b.className='';void b.offsetWidth;b.className='go';}
+/* where the crosshair points (ground or wall hit), up to 70 m */
+function uxAimPoint(maxD){const f=viewDir(player.yaw,player.pitch);raycaster.set(camera.position,f);raycaster.far=maxD||70;const h=raycaster.intersectObjects(worldMeshes,false);raycaster.far=Infinity;
+  if(h.length)return h[0].point.clone().addScaledVector(f,-0.4);const g=camera.position.clone().addScaledVector(f,25);g.y=Math.max(0,Math.min(g.y,player.pos.y));return g;}
+function uxNade(id,pos,vel,t0){spawnNade(id,pos,vel,player,NET.role==='client');const n=S.nades[S.nades.length-1];if(n&&t0)n.t=t0;
+  if(NET.role)try{netSendOrBroadcast({t:'nade',id,p:[pos.x,pos.y,pos.z],v:[vel.x,vel.y,vel.z],by:player.id});}catch(e){}}
+function uxBeam(pos,col,life){try{const g=new THREE.CylinderGeometry(1.4,1.4,60,24,1,true),m=new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:0.0,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending});
+  const b=new THREE.Mesh(g,m);b.position.set(pos.x,pos.y+30,pos.z);scene.add(b);UX.objs.push({m:b,t:0,life,kind:'beam'});}catch(e){}}
+function uxDome(pos,col,life){try{const g=new THREE.SphereGeometry(4.5,32,16,0,Math.PI*2,0,Math.PI/2),m=new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending,wireframe:true});
+  const d=new THREE.Mesh(g,m);d.position.set(pos.x,pos.y+0.05,pos.z);scene.add(d);UX.objs.push({m:d,t:0,life,kind:'dome',pos:pos.clone()});}catch(e){}}
+function uxUse(){if(S.state!=='game'||S.ended||!player.alive||S.uiOpen||S.buyOpen)return;const D=uxDef();
+  if(UX.pts<UX.max){try{sfx('click');}catch(e){}center('<span style="color:'+D.col+'">'+D.n+'</span> '+UX.pts+' / '+UX.max+' · get kills to charge',1);return;}
+  const a=save.agent&&UX_DEF[save.agent]?save.agent:'operator',p=player,now=performance.now()/1000;UX.pts=0;UX.tAlive=0;
+  uxBanner(D);abScreen(D.col);abCastAnim();try{sfx('levelup');}catch(e){}
+  if(a==='operator'){const T=uxAimPoint(70);abRing(T,D.col,4,1.3);setTimeout(()=>abRing(T,D.col,4,1.0),450);uxBeam(T,D.col,2.4);try{sfx('beep',1,T);}catch(e){}
+    for(let i=0;i<4;i++)setTimeout(()=>{if(S.state!=='game')return;const a2=Math.random()*Math.PI*2,r=i?1.2+Math.random()*2.2:0;const P=new V3(T.x+Math.cos(a2)*r,T.y+0.35,T.z+Math.sin(a2)*r);uxNade('he',P,new V3(0,-1,0),1.55);try{shake(0.25);}catch(e){}},1300+i*260);}
+  else if(a==='viper'){const f=viewDir(p.yaw,0);f.y=0;f.normalize();
+    [6,11,16].forEach((d,i)=>setTimeout(()=>{if(S.state!=='game')return;const P=new V3(p.pos.x+f.x*d,(p.pos.y||0)+5,p.pos.z+f.z*d);abRing(new V3(P.x,p.pos.y,P.z),D.col,3,0.8);uxNade('molotov',P,new V3(0,-8,0));},250+i*220));}
+  else if(a==='gold'){AB.buffs.push({until:now+8,k:{speed:1.2,reload:2,recoil:0.7}});UX.kind='gold';UX.until=now+8;abRing(p.pos,D.col,6,0.9);}
+  else if(a==='fox'){AB.buffs.push({until:now+6,k:{speed:1.35}});UX.kind='fox';UX.until=now+6;abScreen(D.col,'dash');abRing(p.pos,D.col,5,0.7);}
+  else if(a==='fang'){UX.kind='fang';UX.until=now+8;UX.blood=now+8;abRing(p.pos,D.col,5,0.8);}
+  else if(a==='ghost'){p.hp=hpMax();p.armor=100;AB.heal={until:now+6,rate:12};UX.kind='ghost';UX.until=now+6;uxDome(p.pos,D.col,6);abRing(p.pos,D.col,4.5,1.2);}
+  else if(a==='owl'){const tex=abMarkTex();let n=0;abRing(p.pos,D.col,80,1.8);UX.kind='owl';UX.until=now+8;
+    for(const e of S.ents){if(!abHostile(e))continue;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,depthWrite:false,transparent:true}));sp.scale.set(0.6,0.6,0.6);sp.renderOrder=999;scene.add(sp);AB.marks.push({e,sp,until:now+8});n++;}
+    center('<span style="color:'+D.col+'">'+D.n+'</span>: '+n+(n===1?' enemy':' enemies')+' revealed',1.6);}}
+/* Bloodlust: hits heal the player */
+{const _dmg=damage;damage=function(v,amt,att){const hp0=v&&v.hp;const r=_dmg.apply(this,arguments);
+  try{if(att===player&&v!==player&&UX.blood>performance.now()/1000&&player.alive&&v&&v.hp<hp0){const got=Math.min(hp0,amt);player.hp=Math.min(hpMax(),player.hp+got/3);}}catch(e){}return r;};}
+/* kills charge the ultimate */
+{const _opk2=onPlayerKill;onPlayerKill=function(){const r=_opk2.apply(this,arguments);try{if(UX.pts<UX.max){UX.pts++;if(UX.pts===UX.max){center('<span style="color:'+uxDef().col+'">'+uxDef().n+'</span> ready · press T',1.6);try{sfx('levelup');}catch(e){}}}}catch(e){}return r;};}
+addEventListener('keydown',e=>{if(e.code!=='KeyT'||e.repeat)return;const t=document.activeElement&&document.activeElement.tagName;if(t==='INPUT'||t==='TEXTAREA')return;uxUse();});
+function uxTick(){requestAnimationFrame(uxTick);const now=performance.now()/1000,dt=Math.min(0.05,now-(UX.tp||now));UX.tp=now;uxHudInit();if(!UX.hud)return;
+  const inGame=S.state==='game'&&!S.ended&&player&&player.alive,D=uxDef();
+  if(S.state!=='game'){UX.pts=0;UX.tAlive=0;UX.until=0;UX.blood=0;}
+  if(inGame){UX.tAlive+=dt;if(UX.tAlive>40&&UX.pts<UX.max){UX.tAlive=0;UX.pts++;}}
+  UX.hud.style.setProperty('--uc',D.col);UX.hud.style.setProperty('--up',(UX.pts/UX.max*100)+'%');UX.hud.classList.toggle('ready',UX.pts>=UX.max);UX.un.textContent=UX.pts>=UX.max?D.n:UX.pts+'/'+UX.max;
+  const on=inGame&&UX.until>now;UX.vig.style.setProperty('--uc',(UX_DEF[UX.kind]||D).col);UX.vig.classList.toggle('on',on&&UX.kind!=='owl');
+  /* Phase Walk / Gold Rush / Bloodlust: glowing afterimages and sparks around the player */
+  if(on&&(UX.kind==='fox'||UX.kind==='gold'||UX.kind==='fang')){UX.trailT-=dt;if(UX.trailT<=0){UX.trailT=UX.kind==='fox'?0.06:0.12;const c=new THREE.Color((UX_DEF[UX.kind]).col).getHex();
+    try{fxSpr({pos:new V3(player.pos.x+(Math.random()-0.5)*0.5,player.pos.y+0.4+Math.random()*1.2,player.pos.z+(Math.random()-0.5)*0.5),tex:FX_BALL,c0:c,s0:UX.kind==='fox'?0.7:0.35,s1:0.05,life:0.55,o0:0.65,rise:UX.kind==='fox'?0:0.6,add:true});}catch(e){}}}
+  for(let i=UX.objs.length-1;i>=0;i--){const o=UX.objs[i];o.t+=dt;const k=o.t/o.life;if(k>=1||S.state!=='game'){scene.remove(o.m);o.m.geometry.dispose();o.m.material.dispose();UX.objs.splice(i,1);continue;}
+    if(o.kind==='beam'){o.m.material.opacity=(k<0.55?k/0.55*0.55:0.55*(1-(k-0.55)/0.45))*(0.75+0.25*Math.sin(o.t*30));o.m.scale.set(1-k*0.6,1,1-k*0.6);}
+    else{o.m.material.opacity=Math.min(1,o.t*3)*(1-k)*0.6;o.m.rotation.y+=dt*0.6;const s=0.6+Math.min(1,o.t*2.5)*0.4;o.m.scale.set(s,s,s);
+      if(player.alive&&player.pos.distanceTo(o.pos)<4.5)player.hp=Math.min(hpMax(),player.hp+8*dt);}}}
+requestAnimationFrame(uxTick);
+
 
 function rlGlass(){const env=rlEnv();return new THREE.MeshPhongMaterial({color:0x1f2b35,specular:0xcfe0ee,shininess:140,envMap:env,reflectivity:0.62,combine:THREE.MixOperation,transparent:true,opacity:0.74,depthWrite:false,side:THREE.DoubleSide});}
 {const _bm=bgMats;bgMats=function(){const M=_bm.apply(this,arguments);try{if(M&&!M._rl){M._rl=1;M.glass=rlGlass();}}catch(e){}return M;};}
@@ -18178,7 +18252,7 @@ const FPA={tw:-0.45,st:0,W:null,root:null,B:{},rest:{},curl:{},meshes:[],q:[0,1,
 const FPA_ARM=/^(Left|Right)(ForeArm|Hand)/;
 function fpaOK(){try{return HDS.st===2&&!(typeof qualNow!=='undefined'&&qualNow==='vlow')&&!(typeof save!=='undefined'&&save.vid&&save.vid.fparms==='off');}catch(e){return false;}}
 function fpaBuild(){if(FPA.st)return FPA.st===2;FPA.st=-1;try{
-  const src=HDS.srcs[FPA.key||'police2']||HDS.srcs.mil3||HDS.src;if(!src)return false;const root=THREE.SkeletonUtils.clone(src),W=new THREE.Group();W.add(root);W.scale.setScalar(HDS.sc*0.74);
+  const src=HDS.srcs[FPA.key||'mil1']||HDS.srcs.police2||HDS.srcs.mil3||HDS.src;if(!src)return false;const root=THREE.SkeletonUtils.clone(src),W=new THREE.Group();W.add(root);W.scale.setScalar(HDS.sc*0.74);
   const B={};root.traverse(o=>{if(o.isBone)B[hdN(o.name)]=o;});if(!B.RightHand||!B.LeftHand||!B.RightForeArm||!B.LeftForeArm)return false;
   /* show only the forearms and hands: a per-vertex weight of the arm bones, cut in the shader */
   root.traverse(o=>{if(!o.isMesh)return;if(!o.isSkinnedMesh||!o.skeleton){o.visible=false;return;}const g=o.geometry,si=g.attributes.skinIndex,sw=g.attributes.skinWeight;if(!si||!sw){o.visible=false;return;}
@@ -19936,7 +20010,14 @@ function makeRealVM(id,pid,variant,fm){
     for(const b of parts){if((b.min.z+b.max.z)/2<zf){top=Math.max(top,b.max.y);xs+=(b.min.x+b.max.x)/2;n++;}}
     let mx=n?xs/n:(bb.min.x+bb.max.x)/2;if(mz){const v=new V3();mz.getWorldPosition(v);mx=v.x;}
     ads=[-mx,-(top>-1e8?top:bb.max.y)-0.005,0.035];
-    pivot.position.set(hip[0],hip[1],hip[2]);pivot.rotation.set(hip[3],hip[4],hip[5]);}
+    pivot.position.set(hip[0],hip[1],hip[2]);pivot.rotation.set(hip[3],hip[4],hip[5]);
+    /* 1.4 BETTER HOLD: pistols were drawn pointing up; turn them forward around the grip. Long guns sit a little higher and closer. */
+    {const pist=w.cat==='pistol',rh=B.bones.righthand,dR=pist?[-0.35,0.10,0]:[0,-0.03,0.04];
+      let before=null;if(pist&&rh){outer.updateMatrixWorld(true);before=outer.worldToLocal(rh.getWorldPosition(new V3()));}
+      hip[3]+=dR[0];hip[4]+=dR[1];hip[5]+=dR[2];pivot.rotation.set(hip[3],hip[4],hip[5]);
+      if(before){outer.updateMatrixWorld(true);const after=outer.worldToLocal(rh.getWorldPosition(new V3()));hip[0]+=before.x-after.x;hip[1]+=before.y-after.y+0.01;hip[2]+=before.z-after.z;}
+      else if(!pist){hip[1]+=0.03;hip[2]+=0.035;}
+      pivot.position.set(hip[0],hip[1],hip[2]);}}
   return{id,outer,B,anim,flash,real:true,tex,pivot,hip,ads};
 }
 /* static, meter-scaled model (no arms) for icons and the lobby operator */
