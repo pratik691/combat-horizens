@@ -267,3 +267,10 @@ begin
 end $$;
 revoke execute on function public.ch_fork_session(text) from public, anon, authenticated;
 grant execute on function public.ch_fork_session(text) to anon, authenticated;
+
+-- Sign in with Google: a Supabase Auth (Google) user is linked to one game player.
+alter table public.players add column if not exists auth_uid uuid;
+create unique index if not exists players_auth_uid_key on public.players (auth_uid) where auth_uid is not null;
+-- ch_google_session(p_username text default null): called with the player's Supabase access token.
+-- Returns a game session for the linked player; the first time it returns {need_username, suggest}
+-- and then creates the player with the chosen name. See migration "ch_google_session".

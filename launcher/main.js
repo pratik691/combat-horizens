@@ -63,6 +63,27 @@ ipcMain.handle('session', wrap(async () => {
 ipcMain.handle('login', wrap(async (u, p, stay) => { const r = await core.login(u, p); account = r; if (stay) saveToken(r.token); return { username: r.username }; }));
 ipcMain.handle('register', wrap(async (u, p, stay) => { const r = await core.register(u, p); account = r; if (stay) saveToken(r.token); return { username: r.username, recovery: r.recovery }; }));
 ipcMain.handle('reset', wrap(async (u, c, p, stay) => { const r = await core.resetPassword(u, c, p); account = r; if (stay) saveToken(r.token); return { username: r.username }; }));
+/* Sign in with Google: the browser does the Google part, then a username is picked the first time */
+let google = null; // { flow, access }
+ipcMain.handle('google', wrap(async stay => {
+  if (google && google.flow) google.flow.cancel();
+  if (!(await core.googleAvailable())) throw new Error('Google sign-in is not switched on yet. Use a username and password for now.');
+  const flow = core.googleBegin(url => shell.openExternal(url));
+  google = { flow, access: null, stay };
+  const access = await flow;
+  google = { flow: null, access, stay };
+  if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  const r = await core.googleFinish(access);
+  if (r.needUsername) return { needUsername: true, suggest: r.suggest };
+  google = null; account = r; if (stay) saveToken(r.token); return { username: r.username };
+}));
+ipcMain.handle('google-username', wrap(async name => {
+  if (!google || !google.access) throw new Error('Please sign in with Google again.');
+  const r = await core.googleFinish(google.access, name);
+  if (r.needUsername) throw new Error('Pick a username.');
+  const stay = google.stay; google = null; account = r; if (stay) saveToken(r.token); return { username: r.username };
+}));
+ipcMain.handle('google-cancel', wrap(async () => { if (google && google.flow) google.flow.cancel(); google = null; return true; }));
 ipcMain.handle('logout', wrap(async () => { const t = account && account.token; account = null; saveToken(null); if (t) await core.logout(t); return true; }));
 
 ipcMain.handle('status', wrap(async () => {

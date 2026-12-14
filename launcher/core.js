@@ -27,7 +27,8 @@ const AUTH_ERR = {
   name_taken: 'That username is taken. Try another one.',
   wrong: 'Wrong username or password.',
   locked: 'Too many wrong tries. Wait 15 minutes and try again.',
-  signed_out: 'Your sign-in expired. Please sign in again.'
+  signed_out: 'Your sign-in expired. Please sign in again.',
+  no_google: 'Google sign-in did not finish. Please try again.'
 };
 function authError(res) { return (res && AUTH_ERR[res.error]) || 'Something went wrong. Please try again.'; }
 
@@ -67,6 +68,63 @@ async function gameSession(token) {
   return res && res.token && /^[0-9a-f]{64}$/.test(res.token) ? res.token : null;
 }
 async function logout(token) { try { await rpc('ch_logout', { p_token: token }); } catch (e) {} }
+
+/* ---------- Sign in with Google (Supabase Auth, PKCE, answer caught on this computer) ---------- */
+const GOOGLE_PORT = 47823; // must be allowed in Supabase: Authentication > URL Configuration > Redirect URLs
+const b64url = b => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function googleAvailable() {
+  const r = await fetch(`${SUPABASE}/auth/v1/settings`, { headers: { apikey: SUPA_KEY } });
+  if (!r.ok) throw new Error('The account server did not answer.');
+  const j = await r.json();
+  return !!(j.external && j.external.google);
+}
+// Opens Google in the browser and waits (up to 5 minutes) for the player to come back. Returns a Supabase access token.
+function googleBegin(openUrl) {
+  const http = require('http'), crypto = require('crypto');
+  const verifier = b64url(crypto.randomBytes(48)), challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  const redirect = `http://127.0.0.1:${GOOGLE_PORT}/callback`;
+  let server, timer, done = false;
+  const page = (title, msg) => `<!doctype html><meta charset=utf-8><title>${title}</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0e13;color:#eef2f7;font:16px Segoe UI,system-ui,sans-serif;text-align:center"><div><div style="font-weight:800;letter-spacing:.16em;color:#ff4a1c;margin-bottom:12px">COMBAT HORIZENS</div><h2 style="margin:0 0 8px">${title}</h2><p style="color:#93a1b3">${msg}</p></div>`;
+  const promise = new Promise((resolve, reject) => {
+    const finish = (err, val) => { if (done) return; done = true; clearTimeout(timer); try { server.close(); server.closeIdleConnections && server.closeIdleConnections(); } catch (e) {} err ? reject(err) : resolve(val); };
+    server = http.createServer(async (req, res) => {
+      const u = new URL(req.url, redirect);
+      if (u.pathname !== '/callback') { res.writeHead(404, { Connection: 'close' }); res.end(); return; }
+      const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
+      if (!code) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('Sign-in cancelled', 'You can close this tab and go back to the Combat Horizens Client.'));
+        return finish(new Error(err && !/access_denied|cancel/i.test(err) ? 'Google sign-in failed: ' + err : 'Google sign-in was cancelled.'));
+      }
+      try {
+        const r = await fetch(`${SUPABASE}/auth/v1/token?grant_type=pkce`, { method: 'POST', headers: { apikey: SUPA_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ auth_code: code, code_verifier: verifier }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.access_token) throw new Error('Google sign-in could not be finished. Please try again.');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('You are signed in', 'You can close this tab and go back to the Combat Horizens Client.'));
+        finish(null, j.access_token);
+      } catch (e) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('Something went wrong', 'Please go back to the client and try again.')); finish(e); }
+    });
+    server.on('error', e => finish(new Error(e.code === 'EADDRINUSE' ? 'Another Google sign-in is already open. Close it and try again.' : 'Could not start Google sign-in.')));
+    server.listen(GOOGLE_PORT, '127.0.0.1', () => {
+      openUrl(`${SUPABASE}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}&code_challenge=${challenge}&code_challenge_method=s256&prompt=select_account`);
+      timer = setTimeout(() => finish(new Error('Google sign-in timed out. Please try again.')), 5 * 60e3);
+    });
+  });
+  promise.cancel = () => { if (!done) { done = true; clearTimeout(timer); try { server.close(); } catch (e) {} } };
+  return promise;
+}
+// Turns the Google sign-in into a game account. The first time it returns { needUsername, suggest }.
+async function googleFinish(accessToken, username) {
+  const r = await fetch(`${SUPABASE}/rest/v1/rpc/ch_google_session`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPA_KEY, Authorization: 'Bearer ' + accessToken },
+    body: JSON.stringify(username ? { p_username: username } : {})
+  });
+  if (r.status === 401 || r.status === 403) throw new Error('Your Google sign-in expired. Please try again.');
+  if (!r.ok) throw new Error('The account server did not answer (HTTP ' + r.status + ').');
+  const res = await r.json();
+  if (res && res.need_username) return { needUsername: true, suggest: res.suggest || '' };
+  if (!res || !res.token) throw new Error(authError(res));
+  return { token: res.token, username: res.username };
+}
 
 /* ---------- which game file this computer needs ---------- */
 function platformAsset(platform = process.platform, arch = process.arch) {
@@ -178,4 +236,4 @@ function launch(state, onExit, gameToken) {
   return child;
 }
 
-module.exports = { register, login, resetPassword, whoAmI, gameSession, logout, platformAsset, latestBuild, readState, install, uninstall, launch, paths };
+module.exports = { googleAvailable, googleBegin, googleFinish, GOOGLE_PORT, register, login, resetPassword, whoAmI, gameSession, logout, platformAsset, latestBuild, readState, install, uninstall, launch, paths };

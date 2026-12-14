@@ -9,6 +9,7 @@ const MB = n => (n / 1048576).toFixed(n > 1e9 ? 0 : 1) + ' MB';
 function tab(name) {
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
   $('loginForm').hidden = name !== 'login'; $('regForm').hidden = name !== 'register'; $('resetForm').hidden = name !== 'reset';
+  $('gArea').hidden = name === 'reset';
   const f = document.querySelector('.form:not([hidden]) input'); if (f) f.focus();
 }
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => tab(b.dataset.tab);
@@ -45,6 +46,24 @@ bindForm($('resetForm'), async f => {
   if (!r.ok) return r.error;
   f.p.value = ''; enterHome(r.data.username); toast('Password changed.');
 });
+/* ---------- Sign in with Google ---------- */
+function gBusy(on) { $('googleBtn').hidden = on; $('gWait').hidden = !on; for (const b of document.querySelectorAll('#auth .btn.pri')) b.disabled = on; }
+$('googleBtn').onclick = async () => {
+  $('gErr').hidden = true; gBusy(true);
+  const stay = !$('loginForm').hidden ? $('loginForm').stay.checked : $('regForm').stay.checked;
+  const r = await ch.google(stay);
+  gBusy(false);
+  if (!r.ok) { if (!/cancelled/i.test(r.error)) { $('gErr').textContent = r.error; $('gErr').hidden = false; } return; }
+  if (r.data.needUsername) { const f = $('gnameForm'); f.u.value = r.data.suggest || ''; show('gname'); f.u.focus(); f.u.select(); return; }
+  enterHome(r.data.username);
+};
+$('gCancel').onclick = () => { ch.googleCancel(); gBusy(false); };
+bindForm($('gnameForm'), async f => {
+  const r = await ch.googleUsername(f.u.value.trim());
+  if (!r.ok) return r.error;
+  enterHome(r.data.username); toast('Welcome to Combat Horizens, ' + r.data.username + '!');
+});
+$('gnameBack').onclick = () => { ch.googleCancel(); show('auth'); tab('login'); };
 $('recOk').onchange = e => $('recGo').disabled = !e.target.checked;
 $('recCopy').onclick = () => { navigator.clipboard.writeText($('recCode').textContent).then(() => toast('Recovery code copied.'), () => {}); };
 $('signOut').onclick = async () => { if (S.busy || S.playing) return toast('Wait until the download or game has finished.'); await ch.logout(); show('auth'); tab('login'); };
