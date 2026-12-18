@@ -1,6 +1,9 @@
 // Combat Horizens Client: accounts, finding the right game build, installing, updating and launching.
 // No Electron UI code here, so it can also be tested with plain Node.
-const fs = require('fs');
+// Inside Electron, the normal 'fs' treats every .asar file as a folder, so deleting or moving an installed game
+// (which contains resources\app.asar) failed with "ENOTEMPTY: directory not empty". 'original-fs' is the plain
+// file system Electron keeps for this; plain Node (used for tests) has no 'original-fs' and needs no fix.
+const fs = process.versions.electron ? require('original-fs') : require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const { spawn, execFile } = require('child_process');
@@ -202,10 +205,41 @@ async function findFile(dir, test, depth = 3) {
   return null;
 }
 
+/* ---------- folders Windows may briefly hold on to (antivirus scans, a game that is just closing) ---------- */
+const BUSY = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY']);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function lockedError(e) {
+  if (!e || !BUSY.has(e.code)) return e;
+  const err = new Error('Windows is still using some of the game files (the game may still be open, or your antivirus is checking them). Close the game, wait a few seconds and try again.');
+  err.code = e.code; err.detail = e.message; return err;
+}
+async function moveRetry(from, to) {
+  for (let i = 0; ; i++) {
+    try { return await fsp.rename(from, to); }
+    catch (e) { if (!BUSY.has(e.code) || i >= 12) throw lockedError(e); await wait(250 + i * 150); }
+  }
+}
+// Delete a folder. If Windows will not let go of it, move it aside so it cannot block the next install.
+async function removeDir(p) {
+  try { await fsp.rm(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }); return; }
+  catch (e) {
+    if (!BUSY.has(e.code)) throw e;
+    try { await fsp.rename(p, `${p}.trash-${Date.now()}`); } catch (e2) { throw lockedError(e); }
+  }
+}
+// Best effort: clear folders an earlier attempt had to leave behind.
+async function sweep(root) {
+  let names = []; try { names = await fsp.readdir(root); } catch (e) { return; }
+  for (const n of names) if (/^game(\.new|\.old)?\.trash-\d+$/.test(n) || n === 'game.old') {
+    try { await fsp.rm(path.join(root, n), { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) {}
+  }
+}
+
 /* ---------- install or update: download, unpack next to the old copy, then swap ---------- */
 async function install(root, build, onProgress, signal) {
-  const P = paths(root), stage = P.game + '.new', file = path.join(P.tmp, build.name);
-  await fsp.rm(stage, { recursive: true, force: true });
+  const P = paths(root), stage = P.game + '.new', old = P.game + '.old', file = path.join(P.tmp, build.name);
+  await sweep(root);
+  await removeDir(stage);
   await fsp.mkdir(stage, { recursive: true });
   onProgress && onProgress({ phase: 'download', got: 0, total: build.size });
   await download(build.url, file, build.size, p => onProgress && onProgress({ phase: 'download', ...p }), signal);
@@ -226,18 +260,25 @@ async function install(root, build, onProgress, signal) {
     await fsp.chmod(exe, 0o755);
   }
   if (!exe) throw new Error('The download did not contain the game. Please try again.');
-  // swap the new copy in
-  await fsp.rm(P.game, { recursive: true, force: true });
-  await fsp.rename(stage, P.game);
+  // swap the new copy in: move the old copy aside first, so a failed swap can put it back
+  await removeDir(old);
+  if (fs.existsSync(P.game)) await moveRetry(P.game, old);
+  try { await moveRetry(stage, P.game); }
+  catch (e) { if (fs.existsSync(old) && !fs.existsSync(P.game)) { try { await moveRetry(old, P.game); } catch (e2) {} } throw e; }
   exe = path.join(P.game, path.relative(stage, exe));
-  await fsp.rm(P.tmp, { recursive: true, force: true });
+  // the new copy is in place: set the old one aside at once and delete it in the background
+  // (a file Windows still holds would otherwise make the update look stuck; leftovers are cleared next time)
+  try { const trash = `${old}.trash-${Date.now()}`; await fsp.rename(old, trash); fsp.rm(trash, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }).catch(() => {}); } catch (e) {}
+  try { await fsp.rm(P.tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) {}
   const state = { build: build.build, tag: build.tag, date: build.date, size: build.size, exe, installed: new Date().toISOString() };
   await fsp.writeFile(P.state, JSON.stringify(state, null, 2));
   return state;
 }
 async function uninstall(root) {
   const P = paths(root);
-  for (const p of [P.game, P.game + '.new', P.tmp, P.state]) await fsp.rm(p, { recursive: true, force: true });
+  for (const p of [P.game, P.game + '.new', P.game + '.old', P.tmp]) await removeDir(p);
+  await fsp.rm(P.state, { force: true });
+  await sweep(root);
 }
 
 /* ---------- launch and watch the game ---------- */

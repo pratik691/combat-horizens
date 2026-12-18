@@ -97,6 +97,7 @@ ipcMain.handle('status', wrap(async () => {
 ipcMain.handle('install', wrap(async () => {
   if (!account) throw new Error('Sign in first.');
   if (busy) throw new Error('Already downloading.');
+  if (child) throw new Error('Close the game first, then update it.');
   const ac = new AbortController(); busy = ac;
   try {
     const b = await core.latestBuild();

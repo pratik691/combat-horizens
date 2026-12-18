@@ -1,7 +1,7 @@
 {
   "name": "combat-horizens-client",
   "productName": "Combat Horizens Client",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Signs you in, installs, updates and launches Combat Horizens",
   "author": "Combat Horizens",
   "homepage": "https://combat-horizens-download.vercel.app",
