@@ -11,7 +11,7 @@
     "dist": "electron-builder --win portable nsis zip --x64",
     "dist:win": "electron-builder --win portable nsis zip --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=combat-horizens"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -57,7 +57,14 @@
       "icon": "build/icon.png",
       "category": "Game",
       "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
-      "artifactName": "CombatHorizens-linux-${arch}.${ext}"
+      "artifactName": "CombatHorizens-linux-${arch}.${ext}",
+      "desktop": {
+        "Name": "Combat Horizens",
+        "StartupWMClass": "Combat Horizens"
+      }
+    },
+    "deb": {
+      "afterInstall": "build/linux-after-install.tpl"
     },
     "publish": [
       {
