@@ -24,7 +24,7 @@ jobs:
             files: launcher/dist/CombatHorizensClient-mac-arm64.dmg launcher/dist/CombatHorizensClient-mac-x64.dmg
           - os: ubuntu-latest
             script: dist:linux
-            files: launcher/dist/CombatHorizensClient-linux-x86_64.AppImage
+            files: launcher/dist/CombatHorizensClient-linux-x86_64.AppImage launcher/dist/CombatHorizensClient-linux-amd64.deb
     runs-on: ${{ matrix.os }}
     defaults:
       run:

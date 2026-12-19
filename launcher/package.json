@@ -1,7 +1,7 @@
 {
   "name": "combat-horizens-client",
   "productName": "Combat Horizens Client",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Signs you in, installs, updates and launches Combat Horizens",
   "author": "Combat Horizens",
   "homepage": "https://combat-horizens-download.vercel.app",
@@ -10,7 +10,7 @@
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=combat-horizens-client"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -57,7 +57,14 @@
       "icon": "build/icon.png",
       "category": "Game",
       "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
-      "artifactName": "CombatHorizensClient-linux-${arch}.${ext}"
+      "artifactName": "CombatHorizensClient-linux-${arch}.${ext}",
+      "desktop": {
+        "Name": "Combat Horizens Client",
+        "StartupWMClass": "Combat Horizens Client"
+      }
+    },
+    "deb": {
+      "afterInstall": "build/linux-after-install.tpl"
     }
   }
 }

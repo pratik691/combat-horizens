@@ -195,8 +195,8 @@ async function download(url, dest, size, onProgress, signal) {
   onProgress && onProgress({ got, total, speed: 0 });
 }
 
-function run(cmd, args) {
-  return new Promise((ok, bad) => execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 24 }, (e, so, se) => e ? bad(new Error((se || e.message).toString().slice(0, 400))) : ok(so)));
+function run(cmd, args, opts) {
+  return new Promise((ok, bad) => execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 26, ...opts }, (e, so, se) => e ? bad(new Error((se || e.message).toString().slice(0, 400))) : ok(so)));
 }
 async function findFile(dir, test, depth = 3) {
   let ents; try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { return null; }
@@ -255,9 +255,11 @@ async function install(root, build, onProgress, signal) {
     exe = await findFile(stage, e => e.isDirectory() && e.name.endsWith('.app'));
     if (exe) { try { await run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', exe]); } catch (e) {} }
   } else {
-    exe = path.join(stage, 'CombatHorizens.AppImage');
-    await fsp.rename(file, exe);
-    await fsp.chmod(exe, 0o755);
+    // Unpack the AppImage once here. Running an AppImage needs FUSE 2, which new Ubuntu versions no longer
+    // include ("AppImages require FUSE to run"); unpacking works without it.
+    await fsp.chmod(file, 0o755);
+    await run(file, ['--appimage-extract'], { cwd: stage });
+    exe = await linuxProgram(path.join(stage, 'squashfs-root'));
   }
   if (!exe) throw new Error('The download did not contain the game. Please try again.');
   // swap the new copy in: move the old copy aside first, so a failed swap can put it back
@@ -282,16 +284,61 @@ async function uninstall(root) {
 }
 
 /* ---------- launch and watch the game ---------- */
+// The program inside an unpacked AppImage (the name the AppImage's own AppRun script starts).
+async function linuxProgram(dir) {
+  const named = path.join(dir, 'combat-horizens');
+  if (fs.existsSync(named)) return named;
+  try {
+    for (const m of (await fsp.readFile(path.join(dir, 'AppRun'), 'utf8')).matchAll(/\$\{?APPDIR\}?\/([\w.-]+)/g)) {
+      const p = path.join(dir, m[1]);
+      if (!/sandbox|crashpad|\.so|\.desktop|\.png/.test(m[1]) && fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+    }
+  } catch (e) {}
+  return null;
+}
+// Linux: the game's browser engine wants a sandbox. Ubuntu 23.10 and newer block the kind a normal program can make,
+// and only an installed package can set up the other kind, so there the game has to start without it.
+function linuxSandboxBlocked() {
+  const read = f => { try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { return null; } };
+  return read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns') === '1'
+    || read('/proc/sys/kernel/unprivileged_userns_clone') === '0'
+    || read('/proc/sys/user/max_user_namespaces') === '0';
+}
+// Mac: the program inside the .app. Started directly (not with "open"), the game gets the settings below and
+// the client can see when it closes; "open" hands it to macOS, which drops both.
+function macProgram(app) {
+  try {
+    const m = fs.readFileSync(path.join(app, 'Contents', 'Info.plist'), 'utf8').match(/<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/);
+    if (m && fs.existsSync(path.join(app, 'Contents', 'MacOS', m[1]))) return path.join(app, 'Contents', 'MacOS', m[1]);
+  } catch (e) {}
+  return path.join(app, 'Contents', 'MacOS', path.basename(app, '.app'));
+}
 function launch(state, onExit, gameToken) {
   const env = { ...process.env, CH_LAUNCHER: '1' };
+  delete env.ELECTRON_RUN_AS_NODE; // would make the game start as plain Node and quit at once
   if (gameToken) env.CH_LAUNCH_TOKEN = gameToken; // read once by the game and removed from its environment
-  let child;
-  if (process.platform === 'darwin') child = spawn('/usr/bin/open', ['-W', '-n', state.exe], { env, stdio: 'ignore' });
-  else child = spawn(state.exe, [], { env, stdio: 'ignore', cwd: path.dirname(state.exe), windowsHide: false });
+  let exe = state.exe; const args = [];
+  if (process.platform === 'darwin' && exe.endsWith('.app')) exe = macProgram(exe);
+  if (process.platform === 'linux') {
+    if (exe.endsWith('.AppImage')) env.APPIMAGE_EXTRACT_AND_RUN = '1'; // installed by client 1.0.3 or older: run it without FUSE
+    if (linuxSandboxBlocked()) args.push('--no-sandbox');
+  }
   const t0 = Date.now();
-  child.on('error', e => onExit && onExit({ code: -1, error: e.message, secs: (Date.now() - t0) / 1000 }));
-  child.on('exit', (code, sig) => onExit && onExit({ code, sig, secs: (Date.now() - t0) / 1000 }));
-  return child;
+  let cur = null, done = false;
+  const h = { exitCode: null, kill: sig => { try { return cur.kill(sig); } catch (e) { return false; } } };
+  const finish = r => { if (done) return; done = true; h.exitCode = r.code == null ? -1 : r.code; onExit && onExit({ ...r, secs: (Date.now() - t0) / 1000 }); };
+  const start = a => {
+    const c = spawn(exe, a, { env, stdio: 'ignore', cwd: path.dirname(exe), windowsHide: false });
+    c.on('error', e => finish({ code: -1, error: e.message }));
+    c.on('exit', (code, sig) => {
+      // Linux: stopping at once with an error usually means the sandbox was blocked in a way we could not see; try once without it
+      if (process.platform === 'linux' && code && !a.includes('--no-sandbox') && Date.now() - t0 < 8000) { cur = start([...a, '--no-sandbox']); return; }
+      finish({ code, sig });
+    });
+    return c;
+  };
+  cur = start(args);
+  return h;
 }
 
-module.exports = { googleAvailable, googleBegin, googleFinish, GOOGLE_PORT, register, login, resetPassword, whoAmI, gameSession, logout, platformAsset, latestBuild, readState, install, uninstall, launch, paths };
+module.exports = { linuxSandboxBlocked, googleAvailable, googleBegin, googleFinish, GOOGLE_PORT, register, login, resetPassword, whoAmI, gameSession, logout, platformAsset, latestBuild, readState, install, uninstall, launch, paths };
