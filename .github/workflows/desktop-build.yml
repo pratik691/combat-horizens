@@ -1,13 +1,15 @@
-# Builds Combat Horizens for Windows, macOS and Linux and attaches the files to a release.
-# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.1.0. It must match the version in desktop/package.json (v + version).
+# Builds Shadow Ground (formerly Combat Horizens) for Windows, macOS and Linux and attaches the files to a release.
+# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.2.0. It must match the version in desktop/package.json (v + version).
+# Clients 1.0.0 to 1.0.4 only know the old file names, so each build also uploads copies under those names
+# (the Windows copy has the program renamed to "Combat Horizens.exe", which is what those clients look for).
 name: Desktop builds
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to attach the builds to
+        description: Release tag to attach the builds to (or "test" to keep the files as a workflow download for a day, no release)
         required: true
-        default: v1.1.0
+        default: v1.2.0
 permissions:
   contents: write
 jobs:
@@ -16,16 +18,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: windows-latest
+            script: dist:win
+            files: desktop/dist/*.exe desktop/dist/*.zip desktop/dist/*.blockmap desktop/dist/latest.yml desktop/dist/compat/*
           - os: macos-latest
             script: dist:mac
-            files: desktop/dist/*.dmg desktop/dist/*.zip desktop/dist/*.blockmap desktop/dist/latest-mac.yml
+            files: desktop/dist/*.dmg desktop/dist/*.zip desktop/dist/*.blockmap desktop/dist/latest-mac.yml desktop/dist/compat/*
           - os: ubuntu-latest
             script: dist:linux
-            files: desktop/dist/*.AppImage desktop/dist/*.deb desktop/dist/latest-linux.yml
+            files: desktop/dist/*.AppImage desktop/dist/*.deb desktop/dist/latest-linux.yml desktop/dist/compat/*
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,8 +57,42 @@ jobs:
         run: |
           for app in dist/mac*/*.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
           for d in dist/*.dmg; do hdiutil verify "$d"; done
+      - name: Copies under the old Combat Horizens names (for clients 1.0.0 to 1.0.4)
+        run: |
+          mkdir -p dist/compat
+          case "$RUNNER_OS" in
+            Windows)
+              rm -rf compat-win && mkdir compat-win
+              7z x -y -ocompat-win dist/ShadowGround-win-x64.zip >/dev/null
+              mv "compat-win/Shadow Ground.exe" "compat-win/Combat Horizens.exe"
+              (cd compat-win && 7z a -tzip -mx=9 ../dist/compat/CombatHorizens-win-x64.zip . >/dev/null)
+              cp dist/ShadowGround-Setup.exe dist/compat/CombatHorizens-Setup.exe
+              cp dist/ShadowGround-Portable.exe dist/compat/CombatHorizens-Portable.exe ;;
+            macOS)
+              for a in x64 arm64; do
+                cp dist/ShadowGround-mac-$a.zip dist/compat/CombatHorizens-mac-$a.zip
+                cp dist/ShadowGround-mac-$a.dmg dist/compat/CombatHorizens-mac-$a.dmg
+              done ;;
+            Linux)
+              cp dist/ShadowGround-linux-x86_64.AppImage dist/compat/CombatHorizens-linux-x86_64.AppImage
+              cp dist/ShadowGround-linux-amd64.deb dist/compat/CombatHorizens-linux-amd64.deb ;;
+          esac
+          ls -la dist/compat
       - name: Attach to release
+        if: inputs.tag != 'test'
         working-directory: .
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ inputs.tag }}" ${{ matrix.files }} --clobber
+      - name: Collect the files (test run)
+        if: inputs.tag == 'test'
+        working-directory: .
+        run: mkdir -p upload && cp ${{ matrix.files }} upload/ && ls -la upload
+      - name: Keep the files for a day (test run, no release)
+        if: inputs.tag == 'test'
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-${{ runner.os }}
+          path: upload/*
+          retention-days: 1
+          compression-level: 0

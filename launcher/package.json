@@ -1,16 +1,16 @@
 {
   "name": "combat-horizens-client",
-  "productName": "Combat Horizens Client",
-  "version": "1.0.4",
-  "description": "Signs you in, installs, updates and launches Combat Horizens",
-  "author": "Combat Horizens",
+  "productName": "Shadow Ground Client",
+  "version": "1.1.0",
+  "description": "Signs you in, installs, updates and launches Shadow Ground",
+  "author": "Shadow Ground",
   "homepage": "https://combat-horizens-download.vercel.app",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=combat-horizens-client"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=shadow-ground-client"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.combathorizens.client",
-    "productName": "Combat Horizens Client",
+    "productName": "Shadow Ground Client",
     "files": [
       "main.js",
       "preload.js",
@@ -34,13 +34,13 @@
       "icon": "build/icon.png"
     },
     "nsis": {
-      "artifactName": "CombatHorizensClient-Setup.exe",
+      "artifactName": "ShadowGroundClient-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Combat Horizens Client",
-      "uninstallDisplayName": "Combat Horizens Client"
+      "shortcutName": "Shadow Ground Client",
+      "uninstallDisplayName": "Shadow Ground Client"
     },
     "mac": {
       "icon": "build/icon.png",
@@ -48,20 +48,21 @@
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "artifactName": "CombatHorizensClient-mac-${arch}.${ext}"
+      "artifactName": "ShadowGroundClient-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Combat Horizens Client"
+      "title": "Shadow Ground Client"
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game",
-      "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
-      "artifactName": "CombatHorizensClient-linux-${arch}.${ext}",
+      "maintainer": "Shadow Ground <noreply@combat-horizens.vercel.app>",
+      "artifactName": "ShadowGroundClient-linux-${arch}.${ext}",
       "desktop": {
-        "Name": "Combat Horizens Client",
-        "StartupWMClass": "Combat Horizens Client"
-      }
+        "Name": "Shadow Ground Client",
+        "StartupWMClass": "Shadow Ground Client"
+      },
+      "executableName": "shadow-ground-client"
     },
     "deb": {
       "afterInstall": "build/linux-after-install.tpl"

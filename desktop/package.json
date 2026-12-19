@@ -1,9 +1,9 @@
 {
   "name": "combat-horizens",
-  "productName": "Combat Horizens",
-  "version": "1.1.4",
-  "description": "Combat Horizens: tactical first-person shooter",
-  "author": "Combat Horizens",
+  "productName": "Shadow Ground",
+  "version": "1.2.0",
+  "description": "Shadow Ground: tactical first-person shooter",
+  "author": "Shadow Ground",
   "homepage": "https://combat-horizens.vercel.app",
   "main": "main.js",
   "scripts": {
@@ -11,7 +11,7 @@
     "dist": "electron-builder --win portable nsis zip --x64",
     "dist:win": "electron-builder --win portable nsis zip --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=combat-horizens"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=shadow-ground"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.combathorizens.game",
-    "productName": "Combat Horizens",
+    "productName": "Shadow Ground",
     "files": [
       "main.js",
       "app/**"
@@ -31,13 +31,13 @@
     "afterPack": "scripts/adhoc-sign.js",
     "win": {
       "icon": "build/icon.png",
-      "artifactName": "CombatHorizens-win-${arch}.${ext}"
+      "artifactName": "ShadowGround-win-${arch}.${ext}"
     },
     "portable": {
-      "artifactName": "CombatHorizens-Portable.exe"
+      "artifactName": "ShadowGround-Portable.exe"
     },
     "nsis": {
-      "artifactName": "CombatHorizens-Setup.exe",
+      "artifactName": "ShadowGround-Setup.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
@@ -48,20 +48,21 @@
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "artifactName": "CombatHorizens-mac-${arch}.${ext}"
+      "artifactName": "ShadowGround-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Combat Horizens"
+      "title": "Shadow Ground"
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game",
-      "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
-      "artifactName": "CombatHorizens-linux-${arch}.${ext}",
+      "maintainer": "Shadow Ground <noreply@combat-horizens.vercel.app>",
+      "artifactName": "ShadowGround-linux-${arch}.${ext}",
       "desktop": {
-        "Name": "Combat Horizens",
-        "StartupWMClass": "Combat Horizens"
-      }
+        "Name": "Shadow Ground",
+        "StartupWMClass": "Shadow Ground"
+      },
+      "executableName": "shadow-ground"
     },
     "deb": {
       "afterInstall": "build/linux-after-install.tpl"

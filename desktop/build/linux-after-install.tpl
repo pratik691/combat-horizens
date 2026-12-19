@@ -10,7 +10,7 @@ else
     ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
 fi
 
-# Combat Horizens: always set up the SUID sandbox helper (as Chrome's own .deb does). electron-builder's default only
+# Shadow Ground: always set up the SUID sandbox helper (as Chrome's own .deb does). electron-builder's default only
 # did this when 'unshare --user' failed, but on Ubuntu 23.10+ that test passes while AppArmor still blocks the sandbox,
 # so the app closed at once with "The SUID sandbox helper binary was found, but is not configured correctly".
 # (The folder name must not contain spaces: Chromium splits the helper's path at them. See dist:linux in package.json.)

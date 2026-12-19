@@ -1,8 +1,10 @@
-// Combat Horizens desktop shell: opens the game in its own window.
+// Shadow Ground desktop shell (formerly Combat Horizens): opens the game in its own window.
 const { app, BrowserWindow, shell, session, Menu, dialog } = require('electron');
 const path = require('path');
+// Saves are in the data folder of the old name, "Combat Horizens". Keep using it so nobody loses progress after the rename.
+app.setPath('userData', path.join(app.getPath('appData'), 'Combat Horizens'));
 let autoUpdater = null;
-// The Combat Horizens Client passes a sign-in for this game session. Read it once and keep it out of child processes.
+// The Shadow Ground Client passes a sign-in for this game session. Read it once and keep it out of child processes.
 const LAUNCH_TOKEN = /^[0-9a-f]{64}$/.test(process.env.CH_LAUNCH_TOKEN || '') ? process.env.CH_LAUNCH_TOKEN : null;
 delete process.env.CH_LAUNCH_TOKEN;
 try { ({ autoUpdater } = require('electron-updater')); } catch (e) { autoUpdater = null; }
@@ -18,7 +20,7 @@ function canSelfInstall() {
 }
 
 function setupUpdates(win) {
-  // Started by the Combat Horizens Client: the client installs updates, not the game.
+  // Started by the Shadow Ground Client: the client installs updates, not the game.
   if (!autoUpdater || !app.isPackaged || process.env.CH_LAUNCHER) return;
   const self = canSelfInstall();
   autoUpdater.autoDownload = self;          // download in the background, only the changed parts
@@ -31,7 +33,7 @@ function setupUpdates(win) {
     told = info.version;
     dialog.showMessageBox(win, {
       type: 'info', title: 'Update available',
-      message: `Combat Horizens ${info.version} is out`,
+      message: `Shadow Ground ${info.version} is out`,
       detail: 'Download the new version to get the latest features and fixes. Your progress stays saved.',
       buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1
     }).then(r => { if (r.response === 0) shell.openExternal(DOWNLOAD_PAGE); }).catch(() => {});
@@ -42,7 +44,7 @@ function setupUpdates(win) {
     told = info.version;
     dialog.showMessageBox(win, {
       type: 'info', title: 'Update ready',
-      message: `Combat Horizens ${info.version} is ready to install`,
+      message: `Shadow Ground ${info.version} is ready to install`,
       detail: 'Restart now to update, or keep playing and it will install when you close the game.',
       buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1
     }).then(r => { if (r.response === 0) setImmediate(() => autoUpdater.quitAndInstall(true, true)); }).catch(() => {});
@@ -67,8 +69,8 @@ function createWindow() {
     height: 720,
     minWidth: 960,
     minHeight: 540,
-    backgroundColor: '#05080f',
-    title: 'Combat Horizens',
+    backgroundColor: '#08090b',
+    title: 'Shadow Ground',
     icon: path.join(__dirname, 'app', 'icon.png'),
     autoHideMenuBar: true,
     show: false,
@@ -101,7 +103,7 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => { win.show(); setupUpdates(win); });
-  // A one-time sign-in from the Combat Horizens Client goes to the game page in the address (never on the command line).
+  // A one-time sign-in from the Shadow Ground Client goes to the game page in the address (never on the command line).
   win.loadFile(path.join(__dirname, 'app', 'index.html'), LAUNCH_TOKEN ? { hash: 'ch_launch=' + LAUNCH_TOKEN } : undefined);
 }
 
