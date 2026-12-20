@@ -1,4 +1,4 @@
-// Combat Horizens Client: accounts, finding the right game build, installing, updating and launching.
+// Rift Strike One Client: accounts, finding the right game build, installing, updating and launching.
 // No Electron UI code here, so it can also be tested with plain Node.
 // Inside Electron, the normal 'fs' treats every .asar file as a folder, so deleting or moving an installed game
 // (which contains resources\app.asar) failed with "ENOTEMPTY: directory not empty". 'original-fs' is the plain
@@ -10,8 +10,9 @@ const { spawn, execFile } = require('child_process');
 
 const SUPABASE = 'https://ameewbjiggnvaczjahav.supabase.co';
 const SUPA_KEY = 'sb_publishable_uo9i1Ol-JPGI2v7ZbfGBLQ_HwNWh9KZ';
+// The old repository name. If the repository is renamed, GitHub forwards it and latestBuild() follows that.
 const REPO = 'pratik691/combat-horizens';
-const UA = 'CombatHorizensClient';
+const UA = 'RiftStrikeOneClient';
 
 /* ---------- accounts (same accounts as the game's cloud save) ---------- */
 async function rpc(fn, args) {
@@ -87,7 +88,7 @@ function googleBegin(openUrl) {
   const verifier = b64url(crypto.randomBytes(48)), challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
   const redirect = `http://127.0.0.1:${GOOGLE_PORT}/callback`;
   let server, timer, done = false;
-  const page = (title, msg) => `<!doctype html><meta charset=utf-8><title>${title}</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0e13;color:#eef2f7;font:16px Segoe UI,system-ui,sans-serif;text-align:center"><div><div style="font-weight:800;letter-spacing:.16em;color:#ff4a1c;margin-bottom:12px">COMBAT HORIZENS</div><h2 style="margin:0 0 8px">${title}</h2><p style="color:#93a1b3">${msg}</p></div>`;
+  const page = (title, msg) => `<!doctype html><meta charset=utf-8><title>${title}</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0e13;color:#eef2f7;font:16px Segoe UI,system-ui,sans-serif;text-align:center"><div><div style="font-weight:800;letter-spacing:.16em;color:#2e9bff;margin-bottom:12px">RIFT STRIKE: ONE</div><h2 style="margin:0 0 8px">${title}</h2><p style="color:#93a1b3">${msg}</p></div>`;
   const promise = new Promise((resolve, reject) => {
     const finish = (err, val) => { if (done) return; done = true; clearTimeout(timer); try { server.close(); server.closeIdleConnections && server.closeIdleConnections(); } catch (e) {} err ? reject(err) : resolve(val); };
     server = http.createServer(async (req, res) => {
@@ -95,14 +96,14 @@ function googleBegin(openUrl) {
       if (u.pathname !== '/callback') { res.writeHead(404, { Connection: 'close' }); res.end(); return; }
       const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
       if (!code) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('Sign-in cancelled', 'You can close this tab and go back to the Combat Horizens Client.'));
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('Sign-in cancelled', 'You can close this tab and go back to the Rift Strike: One Client.'));
         return finish(new Error(err && !/access_denied|cancel/i.test(err) ? 'Google sign-in failed: ' + err : 'Google sign-in was cancelled.'));
       }
       try {
         const r = await fetch(`${SUPABASE}/auth/v1/token?grant_type=pkce`, { method: 'POST', headers: { apikey: SUPA_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ auth_code: code, code_verifier: verifier }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.access_token) throw new Error('Google sign-in could not be finished. Please try again.');
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('You are signed in', 'You can close this tab and go back to the Combat Horizens Client.'));
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('You are signed in', 'You can close this tab and go back to the Rift Strike: One Client.'));
         finish(null, j.access_token);
       } catch (e) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); res.end(page('Something went wrong', 'Please go back to the client and try again.')); finish(e); }
     });
@@ -130,35 +131,47 @@ async function googleFinish(accessToken, username) {
 }
 
 /* ---------- which game file this computer needs ---------- */
+// New file names first; releases from before the rename only have the old Combat Horizens names.
 function platformAsset(platform = process.platform, arch = process.arch) {
-  if (platform === 'win32') return { name: 'CombatHorizens-win-x64.zip', kind: 'zip' };
-  if (platform === 'darwin') return { name: `CombatHorizens-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.zip`, kind: 'mac-zip' };
-  if (platform === 'linux') return { name: 'CombatHorizens-linux-x86_64.AppImage', kind: 'appimage' };
+  const pick = (a, b, kind) => ({ name: a, names: [a, b], kind });
+  if (platform === 'win32') return pick('RiftStrikeOne-win-x64.zip', 'CombatHorizens-win-x64.zip', 'zip');
+  if (platform === 'darwin') { const a = arch === 'arm64' ? 'arm64' : 'x64'; return pick(`RiftStrikeOne-mac-${a}.zip`, `CombatHorizens-mac-${a}.zip`, 'mac-zip'); }
+  if (platform === 'linux') return pick('RiftStrikeOne-linux-x86_64.AppImage', 'CombatHorizens-linux-x86_64.AppImage', 'appimage');
   throw new Error('This computer is not supported yet.');
 }
 // Finds the newest game file through the release's normal download link. GitHub's API allows only
 // 60 requests an hour per internet address (shared by everyone behind the same router), so it is a fallback only.
 async function latestBuild() {
   const want = platformAsset();
-  try {
-    const r = await fetch(`https://github.com/${REPO}/releases/latest/download/${want.name}`, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'manual' });
-    const loc = r.headers.get('location') || '';
-    const m = loc.match(/\/releases\/download\/([^/]+)\/([^/?#]+)/);
-    if (r.status >= 300 && r.status < 400 && m) {
-      const url = `https://github.com/${REPO}/releases/download/${m[1]}/${m[2]}`;
-      const h = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'follow' });
-      if (h.ok) {
-        const size = Number(h.headers.get('content-length')) || 0, date = h.headers.get('last-modified') || '', tag = h.headers.get('etag') || '';
-        // tag + size + upload time marks one exact build (re-uploading a file changes its time)
-        return { tag: decodeURIComponent(m[1]), build: `${m[1]}|${size}|${date}|${tag}`, url, size, name: want.name, kind: want.kind, date };
+  let missing = 0;
+  for (const name of want.names) {
+    try {
+      // follow at most a few hops by hand: a renamed repository first forwards to its new name
+      let u = `https://github.com/${REPO}/releases/latest/download/${name}`, r = null, m = null;
+      for (let hop = 0; hop < 4; hop++) {
+        r = await fetch(u, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'manual' });
+        const loc = r.headers.get('location') || '';
+        m = loc.match(/github\.com\/([^/]+\/[^/]+)\/releases\/download\/([^/]+)\/([^/?#]+)/) || loc.match(/^\/([^/]+\/[^/]+)\/releases\/download\/([^/]+)\/([^/?#]+)/);
+        if (m || !(r.status >= 300 && r.status < 400) || !/^https:\/\/github\.com\//.test(loc)) break;
+        u = loc;
       }
-    }
-    if (r.status === 404) throw new Error('No game download for this computer yet.');
-  } catch (e) { if (/No game download/.test(e.message)) throw e; }
+      if (r && r.status >= 300 && r.status < 400 && m) {
+        const url = `https://github.com/${m[1]}/releases/download/${m[2]}/${m[3]}`;
+        const h = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'follow' });
+        if (h.ok) {
+          const size = Number(h.headers.get('content-length')) || 0, date = h.headers.get('last-modified') || '', tag = h.headers.get('etag') || '';
+          // tag + size + upload time marks one exact build (re-uploading a file changes its time)
+          return { tag: decodeURIComponent(m[2]), build: `${m[2]}|${size}|${date}|${tag}`, url, size, name, kind: want.kind, date };
+        }
+      }
+      if (r && r.status === 404) missing++;
+    } catch (e) {}
+  }
+  if (missing === want.names.length) throw new Error('No game download for this computer yet.');
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(r.status === 403 ? 'The update server is busy. Please try again in a few minutes.' : 'Could not reach the update server (HTTP ' + r.status + ').');
   const rel = await r.json();
-  const a = (rel.assets || []).find(x => x.name === want.name);
+  const a = want.names.map(n => (rel.assets || []).find(x => x.name === n)).find(Boolean);
   if (!a) throw new Error('No game download for this computer yet.');
   return { tag: rel.tag_name, build: `${a.id}-${a.updated_at}`, url: a.browser_download_url, size: a.size, name: a.name, kind: want.kind, date: a.updated_at };
 }
@@ -249,7 +262,7 @@ async function install(root, build, onProgress, signal) {
     // Windows 10 and 11 come with tar, which also opens .zip files.
     const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
     await run(fs.existsSync(tar) ? tar : 'tar', ['-xf', file, '-C', stage]);
-    exe = await findFile(stage, e => e.isFile() && /^Combat Horizens\.exe$/i.test(e.name));
+    exe = await findFile(stage, e => e.isFile() && /^(Rift Strike One|Combat Horizens)\.exe$/i.test(e.name));
   } else if (build.kind === 'mac-zip') {
     await run('/usr/bin/ditto', ['-x', '-k', file, stage]);
     exe = await findFile(stage, e => e.isDirectory() && e.name.endsWith('.app'));
@@ -286,8 +299,7 @@ async function uninstall(root) {
 /* ---------- launch and watch the game ---------- */
 // The program inside an unpacked AppImage (the name the AppImage's own AppRun script starts).
 async function linuxProgram(dir) {
-  const named = path.join(dir, 'combat-horizens');
-  if (fs.existsSync(named)) return named;
+  for (const n of ['rift-strike-one', 'combat-horizens']) { const named = path.join(dir, n); if (fs.existsSync(named)) return named; }
   try {
     for (const m of (await fsp.readFile(path.join(dir, 'AppRun'), 'utf8')).matchAll(/\$\{?APPDIR\}?\/([\w.-]+)/g)) {
       const p = path.join(dir, m[1]);

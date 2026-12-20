@@ -1,4 +1,4 @@
--- Combat Horizens: player accounts, cloud saves and a leaderboard.
+-- Rift Strike: One (formerly Combat Horizens): player accounts, cloud saves and a leaderboard.
 -- Players never touch the tables directly. Every table has row level security
 -- turned on with no policies, so the public key can only call the ch_* functions
 -- below. Passwords and recovery codes are stored as bcrypt hashes.
@@ -249,7 +249,7 @@ to anon, authenticated;
 
 -- ---------- added later ----------
 
--- Gives the game its own sign-in from the Combat Horizens Client's sign-in,
+-- Gives the game its own sign-in from the Rift Strike: One Client's sign-in,
 -- so signing out in the game does not sign the player out of the client.
 create function public.ch_fork_session(p_token text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
