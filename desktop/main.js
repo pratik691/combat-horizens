@@ -58,6 +58,9 @@ function setupUpdates(win) {
 // Smoother rendering on most PCs.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
+// If the PC runs out of memory and the GPU process crashes, Chromium blocks WebGL for the page until the app restarts,
+// so the game stays white. Let the game get its graphics back instead (it also drops to lighter settings by itself).
+app.disableDomainBlockingFor3DAPIs();
 // Let music start without a click, like the Android build.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
