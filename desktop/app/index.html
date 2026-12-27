@@ -18258,10 +18258,79 @@ function AR_BLDS(){return ARN.blds;}
 /* ---------- run it after the town is built ---------- */
 function arDress(H){if(!arOK())return;const steps=[['sidewalks',()=>arSidewalks(H)],['walls',arWalls],['windows',arMoreWindows],['cables',()=>arCables(H)],['lamps',arLamps],['signs',arSigns],['ground',()=>arGround(H)],['wall decals',()=>arWallDecals(H)],['balconies',arBalconies]];
   for(const[n,f]of steps){try{f();}catch(e){console.warn('arena '+n,e);}}ARN.walk=null;}
-{const _bc=buildClassic;buildClassic=function(H){const r=_bc.apply(this,arguments);arDress(H);
+/* 1.1.5: a skyline landmark for each map, beyond the wall behind site A: every map gets its own silhouette, and it tells you which way A is.
+   Visual only: everything stays at least 12 m outside the boundary wall, no colliders, not shootable, no rng() (map layouts are unchanged).
+   Fixed haze toward the fog colour (fog:false) so it still reads at 60-150 m. */
+function mapLandmark(H){const id=THEME_ID;const fc=(scene&&scene.fog&&scene.fog.color)?scene.fog.color.clone():new THREE.Color(0xcfd6dc);
+  const MC={};const mt=(c,hz=0.4,o)=>{const k=c+'|'+hz+(o&&o.map?'|'+o.map.uuid:'');if(!MC[k])MC[k]=Lm(Object.assign({color:new THREE.Color(c).lerp(fc,hz),fog:false},o||{}));return MC[k];};
+  const glow=c=>MC['g'+c]||(MC['g'+c]=new THREE.MeshBasicMaterial({color:c,fog:false}));
+  const X0=-(H+50),Z0=-15,UP=new THREE.Vector3(0,1,0);
+  const flat=g=>{const n=g.toNonIndexed();n.computeVertexNormals();g.dispose();return n;};
+  const add=(geo,m,x,y,z,ry)=>{const o=new THREE.Mesh(geo,m);o.position.set(X0+x,y,Z0+z);if(ry)o.rotation.y=ry;o.castShadow=o.receiveShadow=false;o.userData.landmark=1;world.add(o);return o;};
+  const box=(x,y,z,w,h,d,m)=>add(new THREE.BoxGeometry(w,h,d),m,x,y+h/2,z);
+  const cyl=(x,y,z,rb,rt,h,m,seg)=>add(new THREE.CylinderGeometry(rt,rb,h,seg||16),m,x,y+h/2,z);
+  const cone=(x,y,z,r,h,m,seg,ry)=>{seg=seg||12;let g=new THREE.ConeGeometry(r,h,seg);if(seg<=9)g=flat(g);return add(g,m,x,y+h/2,z,ry);};
+  const dome=(x,y,z,r,m)=>add(new THREE.SphereGeometry(r,22,10,0,Math.PI*2,0,Math.PI/2),m,x,y,z);
+  const blob=(x,y,z,r,sy,m)=>{const o=add(new THREE.SphereGeometry(r,10,7),m,x,y,z);o.scale.y=sy;return o;};
+  const bar=(a,b,t,m)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),L=d.length();const o=add(new THREE.BoxGeometry(t,L,t),m,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);o.quaternion.setFromUnitVectors(UP,d.normalize());return o;};
+  /* a flat leaf from p in direction (a, droop): palm fronds */
+  const leaf=(p,a,L,dr,w,m)=>{const Y=new THREE.Vector3(Math.cos(a),-dr,Math.sin(a)).normalize(),Xv=new THREE.Vector3().crossVectors(Y,UP).normalize(),Zv=new THREE.Vector3().crossVectors(Xv,Y);
+    const o=add(new THREE.SphereGeometry(1,8,5),m,p[0]+Y.x*L/2,p[1]+Y.y*L/2,p[2]+Y.z*L/2);o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv,Y,Zv));o.scale.set(w,L/2,0.14);return o;};
+  const palm=(x,z,h,Tr,Lf)=>{cyl(x,0,z,0.55,0.32,h,Tr,8);for(let k=0;k<8;k++)leaf([x,h,z],k/8*Math.PI*2+h,5.6,k%2?0.55:0.3,0.85,Lf);};
+  const tree=(x,z,h,Tr,Lf)=>{cyl(x,0,z,0.9,0.5,h,Tr,8);for(const[dx,dy,dz,r]of[[0,0,0,5],[2.6,-1.6,1.4,3.6],[-2.4,-1.2,-1.8,3.8],[0.6,2.2,-0.8,3.2]])blob(x+dx,h+dy,z+dz,r,0.7,Lf);};
+  const stone=(base,line)=>canvasTex(256,(x,S)=>{let s=7;const R=()=>(s=(Math.imul(s,1103515245)+12345)>>>0)/4294967296;x.fillStyle=base;x.fillRect(0,0,S,S);
+    for(let r=0;r<16;r++){const y=r*16;x.fillStyle='rgba(0,0,0,'+(0.03+R()*0.07)+')';x.fillRect(0,y,S,16);x.fillStyle=line;x.fillRect(0,y+14,S,2);let c=R()*30;while(c<S){x.fillRect(c,y,2,14);c+=22+R()*26;}}});
+  if(id==='dust2'){/* Dunehold: desert citadel on a dune */const W=mt(0xe3d2ab,0.35),S=mt(0xd2bb8a,0.35),R=mt(0xc4ab80,0.35),D=mt(0x5e4d36,0.25);
+    cone(0,0,0,36,17,mt(0xd8c296,0.4),24);box(0,12,0,14,40,14,W);box(0,51,0,15.4,1.4,15.4,R);
+    for(const a of[-6,0,6])for(const b of[-6,6]){box(a,52.4,b,2.6,2.6,2.6,W);box(b,52.4,a,2.6,2.6,2.6,W);}
+    for(const y of[26,34,42]){box(7.05,y,-2.5,0.2,3.4,1.2,D);box(7.05,y,2.5,0.2,3.4,1.2,D);}
+    for(const s of[-1,1]){box(4,10,s*19,8,31,8,W);box(4,41,s*19,9,1.2,9,R);for(const q of[-1,1])box(4+q*3,42.2,s*19,2,2,2,W);box(4,10,s*11,3.4,18,8,S);box(8.05,30,s*19,0.2,3,1.1,D);}}
+  else if(id==='mirage'){/* Oasis: domed palace with towers and a palm grove */const W=mt(0xf0dcb8,0.35),T=mt(0x2f7f8f,0.3),G=mt(0xd8b04a,0.25),D=mt(0x5a4630,0.25),Tr=mt(0x7a5a38,0.3),Lf=mt(0x3f6a2a,0.3);
+    box(0,0,0,36,21,28,W);box(0,21,0,37,1.2,29,mt(0xc9965c,0.35));cyl(0,22,0,12.6,12.6,9,W,28);dome(0,31,0,12.6,T);cyl(0,43,0,0.7,0.15,5,G,8);
+    for(let k=0;k<8;k++){const a=k/8*Math.PI*2;const o=box(Math.cos(a)*12.62,24,Math.sin(a)*12.62,0.2,4,1.6,D);o.rotation.y=-a;}
+    for(const s of[-1,1]){cyl(2,0,s*19,2.3,1.8,48,W,12);cyl(2,48,s*19,2.7,2.7,1.2,mt(0xc9965c,0.35),12);cone(2,49.2,s*19,2.4,6,T,12);for(const y of[30,38])box(4.1,y,s*19,0.2,2.4,0.9,D);}
+    for(const[x,z,h]of[[16,-25,19],[21,23,22],[-6,-30,18],[-10,29,21],[25,-34,16],[27,31,18]])palm(x,z,h,Tr,Lf);}
+  else if(id==='inferno'){/* Vineyard: terraced hill with a bell tower, chapel and cypresses */const Wt=mt(0xe3c79a,0.3),Rf=mt(0xb5562e,0.3),D=mt(0x3a2a20,0.25),C=mt(0x2f4a2a,0.3);
+    const ter=canvasTex(64,(x,S)=>{for(let i=0;i<16;i++){x.fillStyle=i%2?'#7d8a52':'#66753f';x.fillRect(0,i*S/16,S,S/16);}});
+    const P=[[44,-2],[38,3],[31,9],[24,15.5],[17,21.5],[10,26],[4,28.4],[0,28.8]].map(([r,y])=>new THREE.Vector2(r,y));add(new THREE.LatheGeometry(P,28),mt(0xffffff,0.35,{map:ter}),0,0,0);
+    const hy=r=>{const Q=[[0,28.8],[4,28.4],[10,26],[17,21.5],[24,15.5],[31,9],[38,3],[44,-2]];for(let i=1;i<Q.length;i++)if(r<=Q[i][0]){const[a,b]=Q[i-1],[c,d]=Q[i];return b+(d-b)*(r-a)/(c-a);}return -2;};
+    const b=hy(0)-1;box(0,b,0,8,22,8,Wt);for(const[fx,fz,w,d]of[[4.05,0,0.2,2.6],[0,4.05,2.6,0.2],[0,-4.05,2.6,0.2]])box(fx,b+15,fz,w,4.6,d,D);
+    box(0,b+22,0,8.8,1,8.8,Wt);cone(0,b+23,0,6.3,8,Rf,4,Math.PI/4);const cb=hy(12)-1;box(-1,cb,12,11,8,7,Wt);const rf=cone(-1,cb+8,12,7.4,4,Rf,4,Math.PI/4);rf.scale.set(1.1,1,0.72);
+    for(let k=0;k<9;k++){const a=-1.2+k*0.3,r=19+(k%3)*4;const x=Math.cos(a)*r,z=Math.sin(a)*r*1.3;cone(x,hy(Math.hypot(x,z))-1,z,1.7,13,C,8);}}
+  else if(id==='ancient'){/* Lost Temple: stepped jungle temple, trees at its sides */const St=mt(0x8c907a,0.3,{map:stone('#8c907a','#6c705c')}),Mo=mt(0x6f7d58,0.3),D=mt(0x262820,0.2),Lf=mt(0x34502a,0.28),Tr=mt(0x5a4a36,0.3);
+    for(let i=0;i<6;i++){const w=44-i*6.4;box(0,4+i*6,0,w,6,w,i%2?Mo:St);box(w/2+1.2,4+i*6,0,2.4,6,7,St);}
+    box(0,40,0,11,9,11,St);box(5.55,40,0,0.2,5.4,3,D);box(0,49,0,13,1.4,13,Mo);cone(0,50.4,0,4,4,St,4,Math.PI/4);
+    for(const[x,z,h]of[[16,-30,22],[20,29,25],[-4,-34,24],[-6,34,26],[24,-40,19],[26,40,21]])tree(x,z,h,Tr,Lf);}
+  else if(id==='anubis'){/* Pharaoh: three pyramids and an obelisk */const tx=stone('#dcc79a','#b9a072');tx.repeat.set(6,3);const S1=mt(0xd9d2c4,0.3,{map:tx}),S2=mt(0xcfc8b8,0.34,{map:tx}),Gd=mt(0xd9b24a,0.22),Sd=mt(0xc2a878,0.3);
+    cone(-10,0,0,48,62,S1,4,Math.PI/4);cone(-10,58,0,3.25,4.1,Gd,4,Math.PI/4);cone(-4,0,-46,24,31,S2,4,Math.PI/4);cone(-2,0,44,18,23,S2,4,Math.PI/4);
+    box(30,0,38,3.4,34,3.4,Sd);cone(30,34,38,2.4,3.2,Gd,4,Math.PI/4);}
+  else if(id==='cache'){/* Exclusion Zone: lattice radio mast with warning lights, derelict tower blocks */const St=mt(0x55585a,0.3),Rd=glow(0xff3a24);
+    const apt=canvasTex(256,(x,S)=>{let s=99;const R=()=>(s=(Math.imul(s,1103515245)+12345)>>>0)/4294967296;x.fillStyle='#d8d4c8';x.fillRect(0,0,S,S);
+      for(let r=0;r<10;r++)for(let c=0;c<8;c++){const q=R();x.fillStyle=q<0.18?'#111':q<0.3?'#6b4a2e':q<0.42?'#3a4652':'#2a2f36';x.fillRect(c*32+8,r*25.6+6,16,13);}
+      for(let r=1;r<10;r++){x.fillStyle='rgba(0,0,0,.18)';x.fillRect(0,r*25.6-2,S,2);}for(let i=0;i<14;i++){x.fillStyle='rgba(60,50,40,.25)';x.fillRect(R()*S,0,2+R()*5,S*(0.3+R()*0.7));}});
+    apt.repeat.set(3,2);box(-14,0,-24,40,34,12,mt(0x9d998c,0.38,{map:apt}));box(-22,0,24,12,28,30,mt(0x8f8b80,0.42,{map:apt}));
+    let a=3.6;for(let k=0;k<7;k++){const y0=k*10,y1=y0+10,a1=a-0.42;const C=[[-1,-1],[1,-1],[1,1],[-1,1]];
+      for(let i=0;i<4;i++){const[p,q]=C[i],[p2,q2]=C[(i+1)%4];bar([18+p*a,y0,6+q*a],[18+p*a1,y1,6+q*a1],0.4,St);bar([18+p*a1,y1,6+q*a1],[18+p2*a1,y1,6+q2*a1],0.25,St);bar([18+p*a,y0,6+q*a],[18+p2*a1,y1,6+q2*a1],0.18,St);}a=a1;}
+    cyl(18,70,6,0.25,0.1,9,St,6);for(const y of[35,70,79])blob(18,y,6,0.8,1,Rd);}
+  else if(id==='nuke'){/* Reactor: cooling tower with steam, reactor dome, striped chimney */const Cw=mt(0xd9dde0,0.32),Cd=mt(0xb8bec2,0.32),Rw=mt(0xb03a2e,0.3),Ww=mt(0xf2f2ee,0.32);
+    const pts=[];for(let i=0;i<=14;i++){const y=i/14*60;pts.push(new THREE.Vector2(15*Math.sqrt(1+Math.pow((y-42)/29.7,2)),y));}
+    add(new THREE.LatheGeometry(pts,40),Cw,0,0,0);cyl(0,58.6,0,17.6,17.55,1.4,Cd,40);
+    if(typeof RADIAL!=='undefined'){const sm=new THREE.SpriteMaterial({map:RADIAL,color:0xffffff,transparent:true,opacity:0.5,depthWrite:false,fog:false});
+      for(let k=0;k<7;k++){const sp=new THREE.Sprite(sm);const s=20+k*7;sp.scale.set(s,s*0.8,1);sp.position.set(X0+k*1.5,64+k*6,Z0+k*3.2);sp.userData.noMerge=1;world.add(sp);}}
+    cyl(20,0,-40,15,15,20,Ww,28);dome(20,20,-40,15,Cw);for(let i=0;i<10;i++)cyl(-4,i*6,36,2.4-i*0.08,2.4-(i+1)*0.08,6,i%2?Rw:Ww,14);blob(-4,60.4,36,0.7,1,glow(0xff3a24));}
+  else if(id==='xmas'){/* Christmas Village: rocky snow peaks, pine forest and a clock tower */const Rk=mt(0x59616e,0.3),Sn=mt(0xe9eff6,0.12),Pn=mt(0x1f4a30,0.25),PnS=mt(0xd6dfe6,0.2),Br=mt(0x8e2a22,0.16),Gr=mt(0x2f5a3c,0.18);
+    for(const[x,z,r,h,cap,seg,ry]of[[-34,-12,58,88,0.4,7,0.3],[-22,40,44,66,0.42,6,1.1],[-46,-60,50,76,0.4,7,0.7]]){cone(x,0,z,r,h,Rk,seg,ry);cone(x,h*(1-cap),z,r*cap+0.6,h*cap+0.05,Sn,seg,ry);}
+    for(let k=0;k<14;k++){const x=16+((k*7)%10),z=-44+k*7,h=20+(k%3)*3;cone(x,0,z,3.4,h,Pn,7);cone(x,h*0.86,z,3.4*0.14+0.12,h*0.14+0.05,PnS,7);}
+    box(24,0,0,8,32,8,Br);const ck=canvasTex(128,(x,S)=>{x.fillStyle='#f4efe2';x.beginPath();x.arc(S/2,S/2,S*0.47,0,7);x.fill();x.strokeStyle='#2a2a2a';x.lineWidth=5;x.stroke();
+      for(let i=0;i<12;i++){const a=i/12*Math.PI*2;x.fillStyle='#2a2a2a';x.fillRect(S/2+Math.cos(a)*S*0.38-3,S/2+Math.sin(a)*S*0.38-3,6,6);}
+      x.lineWidth=6;x.beginPath();x.moveTo(S/2,S/2);x.lineTo(S/2-S*0.2,S/2-S*0.12);x.moveTo(S/2,S/2);x.lineTo(S/2+S*0.24,S/2-S*0.16);x.stroke();});
+    add(new THREE.PlaneGeometry(5.6,5.6),Lm({map:ck,transparent:true,fog:false}),28.06,26,0,Math.PI/2).userData.noMerge=1;
+    for(const y of[12,18])for(const z of[-1.6,1.6])box(28.03,y,z,0.1,2,1.2,glow(0xffd890));
+    cone(24,32,0,6.2,10,Gr,4,Math.PI/4);cone(24,32,0,6.3,0.9,mt(0xf4f7fb,0.1),4,Math.PI/4).scale.set(1,1,1);add(new THREE.OctahedronGeometry(1.1),glow(0xffd23f),24,43.2,0);}}
+{const _bc=buildClassic;buildClassic=function(H){const r=_bc.apply(this,arguments);arDress(H);try{mapLandmark(H);}catch(e){console.warn('landmark',e);}
   /* site letters go on last, so they can dodge every window, sign and lamp the dressing passes added */
   for(const L of['A','B'])try{siteWallLetter(L,SITES[L]);}catch(e){console.warn('site letter',e);}return r;};}
-{const _ba=buildArena;buildArena=function(H){const r=_ba.apply(this,arguments);arDress(H);return r;};}
+{const _ba=buildArena;buildArena=function(H){const r=_ba.apply(this,arguments);arDress(H);try{mapLandmark(H);}catch(e){console.warn('landmark',e);}return r;};}
 
 /* ===== 1.03 HANDS THAT REALLY RELOAD =====
    Every magazine gun built from the gun pack now reloads hand-in-hand, with no magazine teleporting:
