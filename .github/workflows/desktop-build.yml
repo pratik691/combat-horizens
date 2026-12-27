@@ -16,6 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: windows-latest
+            script: dist:win
+            files: desktop/dist/CombatHorizens-Setup.exe desktop/dist/CombatHorizens-Setup.exe.blockmap desktop/dist/CombatHorizens-Portable.exe desktop/dist/CombatHorizens-win-x64.zip desktop/dist/latest.yml
           - os: macos-latest
             script: dist:mac
             files: desktop/dist/*.dmg desktop/dist/*.zip desktop/dist/*.blockmap desktop/dist/latest-mac.yml
@@ -25,6 +28,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
+        shell: bash
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
