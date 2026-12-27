@@ -1,16 +1,16 @@
 {
   "name": "combat-horizens-client",
-  "productName": "Combat Horizens Client",
-  "version": "1.0.4",
-  "description": "Signs you in, installs, updates and launches Combat Horizens",
-  "author": "Combat Horizens",
+  "productName": "Rift Strike One Client",
+  "version": "1.1.0",
+  "description": "Signs you in, installs, updates and launches Rift Strike: One",
+  "author": "Rift Strike One",
   "homepage": "https://combat-horizens-download.vercel.app",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=combat-horizens-client"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=rift-strike-one-client"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.combathorizens.client",
-    "productName": "Combat Horizens Client",
+    "productName": "Rift Strike One Client",
     "files": [
       "main.js",
       "preload.js",
@@ -34,13 +34,13 @@
       "icon": "build/icon.png"
     },
     "nsis": {
-      "artifactName": "CombatHorizensClient-Setup.exe",
+      "artifactName": "RiftStrikeOneClient-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Combat Horizens Client",
-      "uninstallDisplayName": "Combat Horizens Client"
+      "shortcutName": "Rift Strike One Client",
+      "uninstallDisplayName": "Rift Strike One Client"
     },
     "mac": {
       "icon": "build/icon.png",
@@ -48,20 +48,21 @@
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "artifactName": "CombatHorizensClient-mac-${arch}.${ext}"
+      "artifactName": "RiftStrikeOneClient-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Combat Horizens Client"
+      "title": "Rift Strike One Client"
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game",
-      "maintainer": "Combat Horizens <noreply@combat-horizens.vercel.app>",
-      "artifactName": "CombatHorizensClient-linux-${arch}.${ext}",
+      "maintainer": "Rift Strike One <noreply@combat-horizens.vercel.app>",
+      "artifactName": "RiftStrikeOneClient-linux-${arch}.${ext}",
       "desktop": {
-        "Name": "Combat Horizens Client",
-        "StartupWMClass": "Combat Horizens Client"
-      }
+        "Name": "Rift Strike: One Client",
+        "StartupWMClass": "Rift Strike One Client"
+      },
+      "executableName": "rift-strike-one-client"
     },
     "deb": {
       "afterInstall": "build/linux-after-install.tpl"
