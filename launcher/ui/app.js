@@ -1,4 +1,4 @@
-// Rift Strike: One Client window.
+// Dead Strike: One Client window.
 const $ = id => document.getElementById(id);
 const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; };
 let toastT = 0;
@@ -61,7 +61,7 @@ $('gCancel').onclick = () => { ch.googleCancel(); gBusy(false); };
 bindForm($('gnameForm'), async f => {
   const r = await ch.googleUsername(f.u.value.trim());
   if (!r.ok) return r.error;
-  enterHome(r.data.username); toast('Welcome to Rift Strike: One, ' + r.data.username + '!');
+  enterHome(r.data.username); toast('Welcome to Dead Strike: One, ' + r.data.username + '!');
 });
 $('gnameBack').onclick = () => { ch.googleCancel(); show('auth'); tab('login'); };
 $('recOk').onchange = e => $('recGo').disabled = !e.target.checked;
@@ -90,7 +90,7 @@ function render() {
   $('cancelBtn').hidden = !S.busy;
   if (S.busy) return;
   $('fill').style.width = inst ? '100%' : '0';
-  if (S.playing) { setMain('Playing', true, null, true); $('status').textContent = 'Rift Strike: One is running'; $('pct').textContent = ''; $('detail').textContent = 'The client will come back when you close the game.'; return; }
+  if (S.playing) { setMain('Playing', true, null, true); $('status').textContent = 'Dead Strike: One is running'; $('pct').textContent = ''; $('detail').textContent = 'The client will come back when you close the game.'; return; }
   if (!inst && !lat) { setMain('Retry', false, refresh); $('status').textContent = 'Could not find the game download'; $('detail').textContent = s.offline || ''; $('pct').textContent = ''; return; }
   if (!inst) {
     setMain('Install', false, doInstall); $('status').textContent = 'Ready to install'; $('pct').textContent = MB(lat.size);
@@ -106,7 +106,7 @@ async function doInstall() {
   S.busy = true; render(); setMain('Installing…', false, null, true); $('status').textContent = 'Starting download…'; $('fill').style.width = '0';
   const r = await ch.install();
   S.busy = false;
-  if (!r.ok) toast(r.error, 6000); else toast('Rift Strike: One is ready to play.');
+  if (!r.ok) toast(r.error, 6000); else toast('Dead Strike: One is ready to play.');
   refresh();
 }
 ch.onProgress(p => {

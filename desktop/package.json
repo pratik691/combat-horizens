@@ -1,9 +1,9 @@
 {
   "name": "combat-horizens",
-  "productName": "Rift Strike One",
-  "version": "1.2.0",
-  "description": "Rift Strike: One, a tactical first-person shooter",
-  "author": "Rift Strike One",
+  "productName": "Dead Strike One",
+  "version": "1.3.0",
+  "description": "Dead Strike: One, a tactical first-person shooter",
+  "author": "Dead Strike One",
   "homepage": "https://combat-horizens.vercel.app",
   "main": "main.js",
   "scripts": {
@@ -11,7 +11,7 @@
     "dist": "electron-builder --win portable nsis zip --x64",
     "dist:win": "electron-builder --win portable nsis zip --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=rift-strike-one"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=dead-strike-one"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.combathorizens.game",
-    "productName": "Rift Strike One",
+    "productName": "Dead Strike One",
     "files": [
       "main.js",
       "app/**"
@@ -31,13 +31,13 @@
     "afterPack": "scripts/adhoc-sign.js",
     "win": {
       "icon": "build/icon.png",
-      "artifactName": "RiftStrikeOne-win-${arch}.${ext}"
+      "artifactName": "DeadStrikeOne-win-${arch}.${ext}"
     },
     "portable": {
-      "artifactName": "RiftStrikeOne-Portable.exe"
+      "artifactName": "DeadStrikeOne-Portable.exe"
     },
     "nsis": {
-      "artifactName": "RiftStrikeOne-Setup.exe",
+      "artifactName": "DeadStrikeOne-Setup.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
@@ -48,21 +48,21 @@
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "artifactName": "RiftStrikeOne-mac-${arch}.${ext}"
+      "artifactName": "DeadStrikeOne-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Rift Strike One"
+      "title": "Dead Strike One"
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game",
-      "maintainer": "Rift Strike One <noreply@combat-horizens.vercel.app>",
-      "artifactName": "RiftStrikeOne-linux-${arch}.${ext}",
+      "maintainer": "Dead Strike One <noreply@combat-horizens.vercel.app>",
+      "artifactName": "DeadStrikeOne-linux-${arch}.${ext}",
       "desktop": {
-        "Name": "Rift Strike: One",
-        "StartupWMClass": "Rift Strike One"
+        "Name": "Dead Strike: One",
+        "StartupWMClass": "Dead Strike One"
       },
-      "executableName": "rift-strike-one"
+      "executableName": "dead-strike-one"
     },
     "deb": {
       "afterInstall": "build/linux-after-install.tpl"

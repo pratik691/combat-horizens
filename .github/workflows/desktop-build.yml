@@ -1,5 +1,5 @@
-# Builds Rift Strike: One (formerly Combat Horizens) for Windows, macOS and Linux and attaches the files to a release.
-# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.2.0. It must match the version in desktop/package.json (v + version).
+# Builds Dead Strike: One (formerly Rift Strike: One and Combat Horizens) for Windows, macOS and Linux and attaches the files to a release.
+# Run it from the Actions tab ("Run workflow") and type the release tag, e.g. v1.3.0. It must match the version in desktop/package.json (v + version).
 # Clients 1.0.0 to 1.0.4 only know the old file names, so each build also uploads copies under those names
 # (the Windows copy has the program renamed to "Combat Horizens.exe", which is what those clients look for).
 name: Desktop builds
@@ -9,7 +9,7 @@ on:
       tag:
         description: Release tag to attach the builds to (or "test" to keep the files as a workflow download for a day, no release)
         required: true
-        default: v1.2.0
+        default: v1.3.0
 permissions:
   contents: write
 jobs:
@@ -63,19 +63,19 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               rm -rf compat-win && mkdir compat-win
-              7z x -y -ocompat-win dist/RiftStrikeOne-win-x64.zip >/dev/null
-              mv "compat-win/Rift Strike One.exe" "compat-win/Combat Horizens.exe"
+              7z x -y -ocompat-win dist/DeadStrikeOne-win-x64.zip >/dev/null
+              mv "compat-win/Dead Strike One.exe" "compat-win/Combat Horizens.exe"
               (cd compat-win && 7z a -tzip -mx=9 ../dist/compat/CombatHorizens-win-x64.zip . >/dev/null)
-              cp dist/RiftStrikeOne-Setup.exe dist/compat/CombatHorizens-Setup.exe
-              cp dist/RiftStrikeOne-Portable.exe dist/compat/CombatHorizens-Portable.exe ;;
+              cp dist/DeadStrikeOne-Setup.exe dist/compat/CombatHorizens-Setup.exe
+              cp dist/DeadStrikeOne-Portable.exe dist/compat/CombatHorizens-Portable.exe ;;
             macOS)
               for a in x64 arm64; do
-                cp dist/RiftStrikeOne-mac-$a.zip dist/compat/CombatHorizens-mac-$a.zip
-                cp dist/RiftStrikeOne-mac-$a.dmg dist/compat/CombatHorizens-mac-$a.dmg
+                cp dist/DeadStrikeOne-mac-$a.zip dist/compat/CombatHorizens-mac-$a.zip
+                cp dist/DeadStrikeOne-mac-$a.dmg dist/compat/CombatHorizens-mac-$a.dmg
               done ;;
             Linux)
-              cp dist/RiftStrikeOne-linux-x86_64.AppImage dist/compat/CombatHorizens-linux-x86_64.AppImage
-              cp dist/RiftStrikeOne-linux-amd64.deb dist/compat/CombatHorizens-linux-amd64.deb ;;
+              cp dist/DeadStrikeOne-linux-x86_64.AppImage dist/compat/CombatHorizens-linux-x86_64.AppImage
+              cp dist/DeadStrikeOne-linux-amd64.deb dist/compat/CombatHorizens-linux-amd64.deb ;;
           esac
           ls -la dist/compat
       - name: Attach to release

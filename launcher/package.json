@@ -1,16 +1,16 @@
 {
   "name": "combat-horizens-client",
-  "productName": "Rift Strike One Client",
-  "version": "1.1.0",
-  "description": "Signs you in, installs, updates and launches Rift Strike: One",
-  "author": "Rift Strike One",
+  "productName": "Dead Strike One Client",
+  "version": "1.2.0",
+  "description": "Signs you in, installs, updates and launches Dead Strike: One",
+  "author": "Dead Strike One",
   "homepage": "https://combat-horizens-download.vercel.app",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=rift-strike-one-client"
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never -c.productName=dead-strike-one-client"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.combathorizens.client",
-    "productName": "Rift Strike One Client",
+    "productName": "Dead Strike One Client",
     "files": [
       "main.js",
       "preload.js",
@@ -34,13 +34,13 @@
       "icon": "build/icon.png"
     },
     "nsis": {
-      "artifactName": "RiftStrikeOneClient-Setup.exe",
+      "artifactName": "DeadStrikeOneClient-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Rift Strike One Client",
-      "uninstallDisplayName": "Rift Strike One Client"
+      "shortcutName": "Dead Strike One Client",
+      "uninstallDisplayName": "Dead Strike One Client"
     },
     "mac": {
       "icon": "build/icon.png",
@@ -48,21 +48,21 @@
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "artifactName": "RiftStrikeOneClient-mac-${arch}.${ext}"
+      "artifactName": "DeadStrikeOneClient-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Rift Strike One Client"
+      "title": "Dead Strike One Client"
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Game",
-      "maintainer": "Rift Strike One <noreply@combat-horizens.vercel.app>",
-      "artifactName": "RiftStrikeOneClient-linux-${arch}.${ext}",
+      "maintainer": "Dead Strike One <noreply@combat-horizens.vercel.app>",
+      "artifactName": "DeadStrikeOneClient-linux-${arch}.${ext}",
       "desktop": {
-        "Name": "Rift Strike: One Client",
-        "StartupWMClass": "Rift Strike One Client"
+        "Name": "Dead Strike: One Client",
+        "StartupWMClass": "Dead Strike One Client"
       },
-      "executableName": "rift-strike-one-client"
+      "executableName": "dead-strike-one-client"
     },
     "deb": {
       "afterInstall": "build/linux-after-install.tpl"

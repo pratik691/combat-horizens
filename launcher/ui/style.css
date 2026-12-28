@@ -89,6 +89,6 @@ input[type=checkbox]{accent-color:var(--o);width:16px;height:16px}
 #gArea .err{margin-top:8px}
 #gname p{color:var(--dim);margin:0}
 
-/* Rift Strike: One: wordmark second word in blue, the tagline in military green */
+/* Dead Strike: One: wordmark second word in blue, the tagline in military green */
 h1 em{font-style:normal;color:var(--o)}
 h1 i{display:block;font-style:normal;color:var(--g);font-size:.3em;letter-spacing:.6em;margin-top:.35em}

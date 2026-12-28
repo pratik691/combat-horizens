@@ -1,4 +1,4 @@
-// Rift Strike: One Client (formerly Combat Horizens Client): the window, the saved sign-in, and the bridge to core.js.
+// Dead Strike: One Client (formerly Rift Strike: One Client and Combat Horizens Client): the window, the saved sign-in, and the bridge to core.js.
 const { app, BrowserWindow, ipcMain, Menu, shell, safeStorage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -31,7 +31,7 @@ const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send
 function createWindow() {
   win = new BrowserWindow({
     width: 1100, height: 680, minWidth: 900, minHeight: 580,
-    backgroundColor: '#0b0d10', title: 'Rift Strike: One', show: false,
+    backgroundColor: '#0b0d10', title: 'Dead Strike: One', show: false,
     icon: path.join(__dirname, 'ui', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
@@ -128,7 +128,7 @@ ipcMain.handle('play', wrap(async () => {
 }));
 ipcMain.handle('uninstall', wrap(async () => {
   if (child) throw new Error('Close the game first.');
-  const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Uninstall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Uninstall Rift Strike: One?', detail: 'Your progress is saved to your account, so you will keep it if you install again.' });
+  const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Uninstall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Uninstall Dead Strike: One?', detail: 'Your progress is saved to your account, so you will keep it if you install again.' });
   if (r.response !== 0) return false;
   await core.uninstall(ROOT()); return true;
 }));

@@ -1,6 +1,6 @@
-# Builds the Rift Strike: One Client (sign in, install, update and launch the game) for Windows, macOS and Linux
-# and attaches the installers to a release. Run it from the Actions tab and type the release tag, e.g. v1.2.0.
-# Copies under the old Combat Horizens Client names are uploaded too, so old download links keep working.
+# Builds the Dead Strike: One Client (sign in, install, update and launch the game) for Windows, macOS and Linux
+# and attaches the installers to a release. Run it from the Actions tab and type the release tag, e.g. v1.3.0.
+# Copies under the two older client names are uploaded too, so old download links keep working.
 name: Client builds
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
       tag:
         description: Release tag to attach the client installers to (or "test" to keep the files as a workflow download for a day, no release)
         required: true
-        default: v1.2.0
+        default: v1.3.0
 permissions:
   contents: write
 jobs:
@@ -19,13 +19,13 @@ jobs:
         include:
           - os: windows-latest
             script: dist:win
-            files: launcher/dist/RiftStrikeOneClient-Setup.exe launcher/dist/compat/*
+            files: launcher/dist/DeadStrikeOneClient-Setup.exe launcher/dist/compat/*
           - os: macos-latest
             script: dist:mac
-            files: launcher/dist/RiftStrikeOneClient-mac-arm64.dmg launcher/dist/RiftStrikeOneClient-mac-x64.dmg launcher/dist/compat/*
+            files: launcher/dist/DeadStrikeOneClient-mac-arm64.dmg launcher/dist/DeadStrikeOneClient-mac-x64.dmg launcher/dist/compat/*
           - os: ubuntu-latest
             script: dist:linux
-            files: launcher/dist/RiftStrikeOneClient-linux-x86_64.AppImage launcher/dist/RiftStrikeOneClient-linux-amd64.deb launcher/dist/compat/*
+            files: launcher/dist/DeadStrikeOneClient-linux-x86_64.AppImage launcher/dist/DeadStrikeOneClient-linux-amd64.deb launcher/dist/compat/*
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -51,11 +51,11 @@ jobs:
           exit 1
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Copies under the old Combat Horizens Client names
+      - name: Copies under the older client names
         run: |
           mkdir -p dist/compat
-          for f in dist/RiftStrikeOneClient-*; do
-            case "$f" in *.exe|*.dmg|*.AppImage|*.deb) cp "$f" "dist/compat/$(basename "$f" | sed 's/^RiftStrikeOneClient-/CombatHorizensClient-/')" ;; esac
+          for f in dist/DeadStrikeOneClient-*; do
+            case "$f" in *.exe|*.dmg|*.AppImage|*.deb) for o in RiftStrikeOneClient CombatHorizensClient; do cp "$f" "dist/compat/$(basename "$f" | sed "s/^DeadStrikeOneClient-/$o-/")"; done ;; esac
           done
           ls -la dist/compat
       - name: Attach to release
