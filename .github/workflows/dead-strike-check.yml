@@ -134,7 +134,7 @@ jobs:
         with: { node-version: 22 }
       - name: Game and client
         run: |
-          set -e; mkdir -p out; for i in $(seq 1 36); do gh release view $NEW -R $R --json assets -q '.assets[].name' | grep -q '^RiftStrikeOneClient-mac-x64.dmg' && break; sleep 15; done
+          set -e; mkdir -p out; for i in $(seq 1 36); do gh release view $NEW -R $R --json assets -q '.assets[]|select(.updatedAt>"2026-12-28T08:00:00Z")|.name' | grep -q '^latest-mac.yml' && break; sleep 15; done
           gh release download $NEW -R $R -p '*Strike*-mac-arm64.dmg' -p '*-mac-arm64.zip' -p '*Client-mac-arm64.dmg' -p latest-mac.yml -D new; ls -la new; grep -q '^version: 1.3.0' new/latest-mac.yml
           cmp new/DeadStrikeOne-mac-arm64.zip new/CombatHorizens-mac-arm64.zip && echo "PASS older name is the same file"
           ditto -x -k new/DeadStrikeOne-mac-arm64.zip g; A="$PWD/g/Dead Strike One.app"; codesign --verify --deep --strict "$A" && echo "PASS signature"
