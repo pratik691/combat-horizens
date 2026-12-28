@@ -1,0 +1,149 @@
+# TEMPORARY. Checks the hidden v1.3.0 draft on fresh machines, before it is published.
+# Lives only on branch dead-strike-check, which is deleted (with its runs) afterwards.
+name: Dead Strike check
+on:
+  push:
+    branches: [dead-strike-check]
+    paths: ['.github/ds/go']
+permissions:
+  contents: write   # drafts are only visible with write access
+env:
+  GH_TOKEN: ${{ github.token }}
+  R: ${{ github.repository }}
+  NEW: v1.3.0
+  OLD: v1.2.0
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github/ds, sparse-checkout-cone-mode: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get the draft and v1.2.0
+        id: dl
+        run: |
+          (gh release download $NEW -R $R -p '*Strike*linux*' -p 'CombatHorizens-linux*' -p latest-linux.yml -D new) & (gh release download $OLD -R $R -p 'RiftStrikeOne-linux-amd64.deb' -p 'RiftStrikeOneClient-linux-amd64.deb' -D old) &
+          (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils xdotool imagemagick libfuse2t64 >/dev/null) & wait
+          ls -la new old; mkdir -p out; (Xvfb :99 -screen 0 1280x720x24 &) ; sleep 2
+      - name: AppImage contents, old names, old clients
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: |
+          set -e
+          grep -E '^version:|path:' new/latest-linux.yml; grep -q '^version: 1.3.0' new/latest-linux.yml
+          cmp new/DeadStrikeOne-linux-x86_64.AppImage new/CombatHorizens-linux-x86_64.AppImage && cmp new/DeadStrikeOneClient-linux-amd64.deb new/RiftStrikeOneClient-linux-amd64.deb && echo "PASS older names are the same files"
+          mkdir x && cd x && chmod +x ../new/*.AppImage && ../new/CombatHorizens-linux-x86_64.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/dead-strike-one; npx --yes @electron/asar list squashfs-root/resources/app.asar | grep '^/app/jolt.js' && echo "PASS jolt.js is packaged"
+          for c in 36df19b497daccf92328637f0fb10d9f631e7aac 57f9fffff6e8c929046daf7728537afba0d80781; do gh api "repos/$R/contents/launcher/core.js?ref=$c" -H 'Accept: application/vnd.github.raw' > core-$c.js
+            node -e "const fs=require('fs'),path=require('path'),fsp=fs.promises;const f=new Function('fs','path','fsp',fs.readFileSync(process.argv[1],'utf8').match(/async function linuxProgram\(dir\) \{[\s\S]*?\n\}/)[0]+'; return linuxProgram;')(fs,path,fsp);f(path.resolve('squashfs-root')).then(p=>{console.log(p);process.exit(p&&/dead-strike-one$/.test(p)?0:1)})" core-$c.js && echo "PASS client from ${c:0:7} finds the program"; done
+      - name: Game .deb upgrade from v1.2.0
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: |
+          set -e; export DISPLAY=:99
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo apt-get install -y -qq ./old/RiftStrikeOne-linux-amd64.deb >/dev/null; mkdir -p ~/.config/"Combat Horizens"; echo keep > ~/.config/"Combat Horizens"/marker.txt
+          sudo apt-get install -y -qq ./new/DeadStrikeOne-linux-amd64.deb >/dev/null; dpkg -l combat-horizens | tail -1; ls -d /opt/*; test ! -e /opt/rift-strike-one; test ! -e /usr/bin/rift-strike-one
+          test "$(stat -c '%a%U' /opt/dead-strike-one/chrome-sandbox)" = 4755root; grep -h -E '^(Name|Exec|Icon|StartupWMClass)=' /usr/share/applications/dead*.desktop
+          (dead-strike-one > out/game.log 2>&1 &); sleep 25; import -window root out/linux-game.png
+          W=$(xdotool search --class "Dead Strike One" | head -1); xprop -id $W WM_CLASS | grep -q '"Dead Strike One"' && echo "PASS window class matches the menu entry"
+          pgrep -f /opt/dead-strike-one/dead-strike-one >/dev/null && echo "PASS game runs with its sandbox"
+          test -f ~/.config/"Combat Horizens"/marker.txt && test ! -e ~/.config/"Dead Strike One" && echo "PASS data stays in Combat Horizens"
+          pkill -f /opt/dead-strike-one/dead-strike-one || true
+      - name: Client .deb upgrade from v1.2.0
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: |
+          set -e; export DISPLAY=:99
+          sudo apt-get install -y -qq ./old/RiftStrikeOneClient-linux-amd64.deb >/dev/null; mkdir -p ~/.config/"Combat Horizens Client"; echo keep > ~/.config/"Combat Horizens Client"/marker.txt
+          sudo apt-get install -y -qq ./new/DeadStrikeOneClient-linux-amd64.deb >/dev/null; dpkg -l combat-horizens-client | tail -1
+          (dead-strike-one-client > out/client.log 2>&1 &); sleep 15; import -window root out/linux-client.png
+          pgrep -f /opt/dead-strike-one-client >/dev/null && test -f ~/.config/"Combat Horizens Client"/marker.txt && test ! -e ~/.config/"Dead Strike One Client" && echo "PASS client runs and keeps its data"
+          pkill -f /opt/dead-strike-one-client || true
+      - name: Physics in the real app
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: DISPLAY=:99 node .github/ds/appcheck.js 9333 out/linux-physics.png /opt/dead-strike-one/dead-strike-one
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: check-linux, path: out/*, retention-days: 1 }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 16
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github/ds, sparse-checkout-cone-mode: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get the draft and v1.2.0
+        id: dl
+        run: |
+          gh release download $env:NEW -R $env:R -p 'DeadStrikeOne-Setup.exe' -p '*-win-x64.zip' -p '*Client-Setup.exe' -p latest.yml -D new
+          gh release download $env:OLD -R $env:R -p 'RiftStrikeOne-Setup.exe' -p 'RiftStrikeOneClient-Setup.exe' -D old
+          Get-ChildItem new, old | Format-Table Name, Length; New-Item -ItemType Directory out | Out-Null; Add-Content $env:GITHUB_ENV "SHOT=$PWD\shot.ps1"
+          @'
+          param($file)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save($file)
+          '@ | Set-Content shot.ps1
+      - name: Zips for new and old clients
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Select-String -Path new\latest.yml -Pattern '^version: 1\.3\.0')) { throw 'FAIL latest.yml' }; Get-Content new\latest.yml | Select-Object -First 5
+          if (-not (tar -tf new\DeadStrikeOne-win-x64.zip | Select-String '^Dead Strike One\.exe$')) { throw 'FAIL new zip' } else { 'PASS new zip has Dead Strike One.exe' }
+          New-Item -ItemType Directory oc | Out-Null; tar -xf new\CombatHorizens-win-x64.zip -C oc
+          $exe = Get-ChildItem oc -Recurse -File | Where-Object Name -match '^(Rift Strike One|Combat Horizens)\.exe$' | Select-Object -First 1
+          if (-not $exe) { throw 'FAIL old clients would not find the program' }; "PASS clients 1.0.x and 1.1.0 find $($exe.Name)"
+          $p = Start-Process $exe.FullName -PassThru; Start-Sleep 20; & $env:SHOT out\win-oldclient-game.png
+          if ($p.HasExited) { throw 'FAIL it closed' } else { 'PASS it runs' }
+          if (Test-Path "$env:APPDATA\Dead Strike One") { throw 'FAIL a new data folder was made' }
+          Get-Process | Where-Object { $_.Path -like "$PWD\oc\*" } | Stop-Process -Force
+      - name: Game and client installers upgrade v1.2.0
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference = 'Stop'; $u = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          function Get-Entry($m) { @(Get-ItemProperty $u -ErrorAction SilentlyContinue | Where-Object DisplayName -match $m) }
+          function Wait-Entry($m, $v) { $t = Get-Date; do { Start-Sleep 1; $e = Get-Entry $m } while (-not ($e.Count -eq 1 -and $e[0].DisplayVersion -eq $v) -and ((Get-Date) - $t).TotalSeconds -lt 60); if ($e.Count -ne 1 -or $e[0].DisplayVersion -ne $v) { $e | Format-List DisplayName, DisplayVersion; throw "FAIL $m $v is not the only entry" }; $e[0] }
+          foreach ($c in @(@{ o='RiftStrikeOne-Setup.exe'; n='DeadStrikeOne-Setup.exe'; m='Strike One 1'; ov='1.2.0'; nv='1.3.0'; x='Dead Strike One.exe'; d='Combat Horizens' }, @{ o='RiftStrikeOneClient-Setup.exe'; n='DeadStrikeOneClient-Setup.exe'; m='Strike One Client'; ov='1.1.0'; nv='1.2.0'; x='Dead Strike One Client.exe'; d='Combat Horizens Client' })) {
+            Start-Process "old\$($c.o)" -ArgumentList '/S' -Wait; $e = Wait-Entry $c.m $c.ov; "before: $($e.DisplayName) $($e.DisplayVersion)"
+            New-Item -ItemType Directory -Force "$env:APPDATA\$($c.d)" | Out-Null; 'keep' | Set-Content "$env:APPDATA\$($c.d)\marker.txt"
+            Start-Process "new\$($c.n)" -ArgumentList '/S' -Wait; $e = Wait-Entry $c.m $c.nv; "after: $($e.DisplayName) $($e.DisplayVersion)"
+            $dir = Split-Path ($e.UninstallString -replace '^"([^"]+)".*$','$1'); $exe = Get-ChildItem $dir -Filter *.exe | Where-Object Name -notmatch '^Uninstall'; "programs in ${dir}: $($exe.Name -join ', ')"
+            if (@($exe).Count -ne 1) { throw 'FAIL expected one program' }
+            $p = Start-Process $exe.FullName -PassThru; Start-Sleep 18; & $env:SHOT "out\win-$($c.n -replace '-Setup.exe','').png"
+            if ($p.HasExited) { throw 'FAIL it closed' }; if (-not (Test-Path "$env:APPDATA\$($c.d)\marker.txt") -or (Test-Path "$env:APPDATA\Dead Strike One*")) { throw 'FAIL data folder' }
+            "PASS $($e.DisplayName) runs and keeps its data"; Get-Process | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force; if ($c.nv -eq '1.3.0') { Add-Content $env:GITHUB_ENV "GAME=$($exe.FullName)" }
+          }
+          Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *Strike*.lnk -Recurse | ForEach-Object Name
+      - name: Physics in the real app
+        if: ${{ !cancelled() && steps.dl.outcome == 'success' }}
+        run: node .github/ds/appcheck.js 9333 out/win-physics.png "$env:GAME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: check-windows, path: out/*, retention-days: 1 }
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github/ds, sparse-checkout-cone-mode: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Game and client
+        run: |
+          set -e; mkdir -p out; for i in $(seq 1 36); do gh release view $NEW -R $R --json assets -q '.assets[].name' | grep -q '^RiftStrikeOneClient-mac-x64.dmg' && break; sleep 15; done
+          gh release download $NEW -R $R -p '*Strike*-mac-arm64.dmg' -p '*-mac-arm64.zip' -p '*Client-mac-arm64.dmg' -p latest-mac.yml -D new; ls -la new; grep -q '^version: 1.3.0' new/latest-mac.yml
+          cmp new/DeadStrikeOne-mac-arm64.zip new/CombatHorizens-mac-arm64.zip && echo "PASS older name is the same file"
+          ditto -x -k new/DeadStrikeOne-mac-arm64.zip g; A="$PWD/g/Dead Strike One.app"; codesign --verify --deep --strict "$A" && echo "PASS signature"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleName' -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' "$A/Contents/Info.plist"
+          hdiutil attach -nobrowse -mountpoint /tmp/c new/DeadStrikeOneClient-mac-arm64.dmg >/dev/null; cp -R "/tmp/c/Dead Strike One Client.app" /tmp/; hdiutil detach /tmp/c >/dev/null
+          ("/tmp/Dead Strike One Client.app/Contents/MacOS/Dead Strike One Client" > out/client.log 2>&1 &); sleep 15; screencapture -x out/mac-client.png || true
+          pgrep -f "Dead Strike One Client.app/Contents/MacOS" >/dev/null && echo "PASS client runs"; pkill -f "Dead Strike One Client.app" || true
+          node .github/ds/appcheck.js 9333 out/mac-physics.png "$A/Contents/MacOS/Dead Strike One"
+          test -d ~/Library/Application\ Support/"Combat Horizens" && test ! -e ~/Library/Application\ Support/"Dead Strike One" && echo "PASS data in the Combat Horizens folder"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: check-mac, path: out/*, retention-days: 1 }
