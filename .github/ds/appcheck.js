@@ -26,6 +26,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
       paused = null; await send('Debugger.resume').catch(() => {}); if (!got) await sleep(300); }
     await send('Debugger.disable');
     ok(await until("E('PHX.st')===2", 60), 'Jolt Physics started inside the game (state ' + await js("E('PHX.st')") + ', ' + secs() + ')');
+    ok(await js("E('typeof uxUse')==='undefined'&&!document.querySelector('.ult')&&!Object.values(E('AG_SIG')).some(x=>/\\[T\\]/.test(x.d))&&Object.values(E('AG_SIG')).every(x=>/\\[G\\]/.test(x.d))"), 'T ability is gone, every agent keeps G');
     await js(fs.readFileSync(path.join(__dirname, 'phys.js'), 'utf8'));
     await until("E('hzReady')", 60);
     await js("RUNBG(async()=>{await PSETUP('dust2','tdm');const r=await RAGTEST(3,['ak47','awp','he']);const z=Object.values(r.by).reduce((a,o)=>a+o.n,0);return {bodies:z,ms:r.msPerStep,maxFall:Math.max(...Object.values(r.by).map(o=>o.maxD)),sep:Math.max(...Object.values(r.by).map(o=>o.maxSep)),bad:r.bad.length,left:r.left,firstBad:r.bad[0]};})");
